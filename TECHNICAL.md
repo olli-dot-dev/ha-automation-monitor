@@ -267,6 +267,35 @@ it failed, whereas this only suppresses one specific kind of error -
 other, different failures on the same automation are still caught and
 flagged normally.
 
+### Conditional labels
+
+Pure decision logic in `conditions.py` (unit-tested in
+`tests/test_conditions.py`), registry/state access in `labels.py`
+(`entity_labels`, `entity_suppressed_by_conditions`). Stored as
+`conditional_labels: {label_id: {"entity_id": ..., "states": [...]}}`
+plus `condition_grace_minutes`.
+
+- `coordinator.py`: checked at trigger time *and* again once the trace
+  has finished (the condition can flip mid-run). A state-change
+  listener on every condition entity drops `.data`/`._streaks` entries
+  of automations that are suppressed after the change.
+- `linked_entities_coordinator.py`: suppressed sources are skipped in
+  `async_collect_source_entities`, suppressed referenced entities are
+  folded into `ignored` in `async_build_reference_map` - same two places
+  as excluded labels, so the existing "dropped from map → unflag" cleanup
+  applies unchanged. A condition-entity state change triggers
+  `async_rebuild(resumed_at=now)`; entities newly added to the map in
+  that rebuild use `max(last_changed, resumed_at)` as their
+  unavailable-since, otherwise a device that was unpowered for hours
+  would be flagged the instant someone comes home.
+- The grace period is only applied to `failed_automations` - for linked
+  entities, `resumed_at` plus the regular threshold already covers it.
+- Fail-open: a missing/`unavailable`/`unknown` condition entity counts
+  as met.
+- Subscriptions to condition entities are set up once per config-entry
+  setup; the set only changes via an options save, which reloads the
+  entry anyway.
+
 ## Repairs issues internals
 
 Shows up under Settings → System → Repairs - admin-only, which is the

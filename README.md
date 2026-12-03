@@ -207,7 +207,8 @@ Configuration option below.
 ## Configuration
 
 Click **Configure** on the integration's entry (Settings → Devices &
-Services → Automation Monitor) to open a three-way menu:
+Services → Automation Monitor) to open a menu with four entries
+(General settings, Entities, Automations, Conditional monitoring):
 
 ![Options menu: General settings, Entities, Automations](assets/options-menu.png)
 
@@ -258,6 +259,55 @@ Entities above:
   `sensor.failed_automations` while its referenced entities are still
   tracked by `sensor.linked_entities_unavailable` (other automations may
   reference the same entities).
+
+### Conditional monitoring
+
+Labels whose automations/entities/devices are only monitored **while a
+sensor has a specific state** - pick the labels here, then enter each
+one's sensor and state(s) on the next screen.
+
+Typical use case: leaving home switches off several smart plugs. Every
+automation touching a device behind one of them (HomePods, ...) used to
+show up as failed, and the devices themselves as unavailable, although
+nothing was actually broken. Put a label like "Presence dependent" on
+those automations (and/or on the devices), tie it to e.g.
+`binary_sensor.home_occupied` = `on`, and they're simply not checked
+while nobody is home.
+
+While a label's condition is **not** met, everything carrying it is
+treated exactly like an excluded label (General settings), both sensors:
+
+- **Automation with the label**: its runs aren't classified
+  (`sensor.failed_automations`), and it isn't used as a source for
+  `sensor.linked_entities_unavailable`. Failures already tracked for it
+  are cleared the moment the condition becomes unmet - e.g. a failure
+  caused by the plug switching off a few seconds before presence flips
+  to "away".
+- **Entity or device with the label**: not tracked by
+  `sensor.linked_entities_unavailable`.
+
+Details:
+
+- **States** are raw states, not the displayed/translated ones (`on`/
+  `off`, `home`/`not_home`, ...). Several can be given, separated by
+  commas - the condition is met if the sensor is in any of them.
+- **Several conditional labels** on one object: it's only monitored while
+  *all* of their conditions are met.
+- **Sensor unavailable, unknown or missing**: monitoring stays active
+  (fail-open), so a broken presence sensor can't silently switch
+  monitoring off for good.
+- **Grace period** (default 5 minutes, 0 disables it): after the
+  condition is met again, `sensor.failed_automations` still ignores
+  labeled automations for this long - devices powered back on by the
+  same "arrived home" event need a moment to boot, and arrival
+  automations using them would otherwise fail exactly in that window.
+  For `sensor.linked_entities_unavailable`, the regular unavailable
+  threshold does the same job: it counts from the moment monitoring
+  resumed, not from when the (possibly hours-unavailable) device last
+  changed state.
+- Changing a label on an automation/entity/device takes effect on the
+  next run (failed automations) or the next rebuild of the reference map
+  (linked entities, see Actions) - same as excluded labels.
 
 ## Repairs issues
 

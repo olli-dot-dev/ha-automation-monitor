@@ -16,7 +16,8 @@
         "menu_options": {
           "general": "General settings",
           "entities": "Entities",
-          "automations": "Automations"
+          "automations": "Automations",
+          "conditions": "Conditional monitoring"
         }
       },
       "general": {
@@ -54,7 +55,22 @@
       "automation_exclusions": {
         "title": "Automation exclusion",
         "description": "Only the automations picked on the previous screen appear below - nothing else changes here. For each: which sensor(s) it should be excluded from."
+      },
+      "conditions": {
+        "title": "Conditional monitoring",
+        "description": "Labels whose automations/entities/devices are only monitored while a sensor has a specific state - e.g. a label \"presence dependent\" on automations using devices behind smart plugs that are switched off when you leave, checked only while \"home occupied\" is on. While the condition isn't met, everything carrying the label is treated like an excluded label (both sensors), and failures already tracked for its automations are cleared. The sensor and state(s) for each label are entered on the next screen.",
+        "data": {
+          "conditional_labels_select": "Conditional labels",
+          "condition_grace_minutes": "Grace period after the condition is met again (minutes, failed automations only)"
+        }
+      },
+      "condition_rules": {
+        "title": "Conditions",
+        "description": "For each label picked on the previous screen: the sensor and the state(s) in which it is monitored. Use the raw state, not the displayed one (e.g. `on`/`off`, `home`/`not_home`), several separated by commas. If the sensor is unavailable or missing, monitoring stays active."
       }
+    },
+    "error": {
+      "missing_states": "Enter at least one state for every label."
     }
   },
   "entity": {

@@ -56,12 +56,15 @@ from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
+from .conditions import condition_entities
 from .const import (
+    CONF_CONDITIONAL_LABELS,
     CONF_EXCLUDE_OFF_AUTOMATIONS,
     CONF_EXCLUDED_AUTOMATIONS,
     CONF_EXCLUDED_LABELS,
     CONF_IGNORED_ENTITIES,
     CONF_UNAVAILABLE_THRESHOLD_MINUTES,
+    DEFAULT_CONDITIONAL_LABELS,
     DEFAULT_EXCLUDE_OFF_AUTOMATIONS,
     DEFAULT_EXCLUDED_AUTOMATIONS,
     DEFAULT_EXCLUDED_LABELS,
@@ -71,7 +74,11 @@ from .const import (
     LINKED_ENTITIES_REBUILD_INTERVAL_MINUTES,
     SCOPE_LINKED_ENTITIES_UNAVAILABLE,
 )
-from .labels import entity_has_excluded_label
+from .labels import (
+    condition_states,
+    entity_has_excluded_label,
+    entity_suppressed_by_conditions,
+)
 from .linked_entities import (
     UNAVAILABLE_LIKE_STATES,
     build_reference_map,
@@ -360,6 +367,7 @@ def async_collect_source_entities(
     exclude_off_automations: bool = False,
     excluded_labels: set[str] | None = None,
     excluded_automations: dict[str, list[str]] | None = None,
+    conditional_labels: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, set[str]]:
     """Return {automation/script/scene entity_id: {referenced entity_ids}}
     for every currently loaded automation, script, and scene.
@@ -376,9 +384,15 @@ def async_collect_source_entities(
     per-automation and per-sensor - automation domain only (never
     scripts or scenes, same as exclude_off_automations - neither was
     part of what was asked for), skipped only if this sensor's scope is
-    in its list."""
+    in its list. A source carrying a conditional label whose condition is
+    currently unmet (`conditional_labels`, CONF_CONDITIONAL_LABELS) is
+    skipped the same way as a label-excluded one - all domains, like
+    excluded labels."""
     excluded_labels = excluded_labels or set()
     excluded_automations = excluded_automations or {}
+    conditional_labels = conditional_labels or {}
+    cond_states = condition_states(hass, conditional_labels)
+    now = dt_util.utcnow()
     source: dict[str, set[str]] = {}
     for domain in _TRACKED_DOMAINS:
         for entity_id in hass.states.async_entity_ids(domain):
@@ -391,6 +405,10 @@ def async_collect_source_entities(
             ):
                 continue
             if entity_has_excluded_label(hass, entity_id, excluded_labels):
+                continue
+            if entity_suppressed_by_conditions(
+                hass, entity_id, conditional_labels, states=cond_states, now=now
+            ):
                 continue
             try:
                 source[entity_id] = _referenced_entities_for(hass, domain, entity_id)
@@ -411,6 +429,7 @@ def async_build_reference_map(
     exclude_off_automations: bool = False,
     excluded_labels: set[str] | None = None,
     excluded_automations: dict[str, list[str]] | None = None,
+    conditional_labels: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, list[str]]:
     """HA-touching half of the reference-map build: collect + invert in
     one call. See linked_entities.build_reference_map for the pure half.
@@ -421,21 +440,30 @@ def async_build_reference_map(
     than filtered separately - reuses the pure build_reference_map's
     existing ignored-entity handling (and, via that, async_rebuild's
     existing "dropped from map -> unflag if flagged" cleanup) instead of
-    duplicating it for a second exclusion mechanism."""
+    duplicating it for a second exclusion mechanism. Same for a
+    referenced entity/device carrying a conditional label whose condition
+    is currently unmet (CONF_CONDITIONAL_LABELS)."""
     excluded_labels = excluded_labels or set()
+    conditional_labels = conditional_labels or {}
     source = async_collect_source_entities(
         hass,
         exclude_off_automations=exclude_off_automations,
         excluded_labels=excluded_labels,
         excluded_automations=excluded_automations,
+        conditional_labels=conditional_labels,
     )
     ignored = set(ignored or ())
-    if excluded_labels:
+    if excluded_labels or conditional_labels:
         referenced_ids = {rid for ids in source.values() for rid in ids}
+        cond_states = condition_states(hass, conditional_labels)
+        now = dt_util.utcnow()
         ignored |= {
             rid
             for rid in referenced_ids
             if entity_has_excluded_label(hass, rid, excluded_labels)
+            or entity_suppressed_by_conditions(
+                hass, rid, conditional_labels, states=cond_states, now=now
+            )
         }
     return build_reference_map(source, ignored)
 
@@ -494,8 +522,26 @@ class LinkedEntitiesCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]
             CONF_EXCLUDED_AUTOMATIONS, DEFAULT_EXCLUDED_AUTOMATIONS
         )
 
+    @property
+    def _conditional_labels(self) -> dict[str, dict[str, Any]]:
+        return self._entry.options.get(
+            CONF_CONDITIONAL_LABELS, DEFAULT_CONDITIONAL_LABELS
+        )
+
     @callback
     def async_setup(self) -> None:
+        # Conditional labels (CONF_CONDITIONAL_LABELS): a condition entity
+        # changing state can add/remove whole automations and entities
+        # from the reference map, same as a config change - full rebuild.
+        # The set of condition entities only changes via an options save,
+        # which reloads the entry, so subscribing once here is enough.
+        cond_entities = condition_entities(self._conditional_labels)
+        if cond_entities:
+            self._unsubs.append(
+                async_track_state_change_event(
+                    self.hass, cond_entities, self._handle_condition_change
+                )
+            )
         self._unsubs.append(
             self.hass.bus.async_listen(EVENT_AUTOMATION_RELOADED, self._handle_reload_event)
         )
@@ -532,10 +578,18 @@ class LinkedEntitiesCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]
             cancel()
         self._pending_timers.clear()
 
-    async def async_rebuild(self) -> None:
+    async def async_rebuild(self, resumed_at: datetime | None = None) -> None:
         """Rebuild the reference map, resubscribe to state changes for the
         new tracked set, and reconcile currently-tracked/flagged entities
-        against what changed."""
+        against what changed.
+
+        `resumed_at` is set when this rebuild was caused by a conditional
+        label's condition changing (see _handle_condition_change): an
+        entity that comes back into the map then has its unavailable
+        threshold counted from that moment, not from its last_changed -
+        a HomePod behind an outlet that was off for hours while nobody
+        was home is "unavailable since hours ago", but it only just got
+        its power back and needs the normal threshold to boot."""
         exclude_off_automations = self._exclude_off_automations
         new_map = async_build_reference_map(
             self.hass,
@@ -543,6 +597,7 @@ class LinkedEntitiesCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]
             exclude_off_automations=exclude_off_automations,
             excluded_labels=self._excluded_labels,
             excluded_automations=self._excluded_automations,
+            conditional_labels=self._conditional_labels,
         )
         old_tracked = set(self._reference_map)
         new_tracked = set(new_map)
@@ -595,7 +650,10 @@ class LinkedEntitiesCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]
         for entity_id in new_tracked - old_tracked:
             state = self.hass.states.get(entity_id)
             if state is not None and state.state in UNAVAILABLE_LIKE_STATES:
-                self._schedule_or_flag(entity_id, state.last_changed)
+                since = state.last_changed
+                if resumed_at is not None and resumed_at > since:
+                    since = resumed_at
+                self._schedule_or_flag(entity_id, since)
                 changed = True
 
         if changed:
@@ -627,6 +685,16 @@ class LinkedEntitiesCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]
 
     async def _handle_started(self, hass: HomeAssistant) -> None:
         await self.async_rebuild()
+
+    @callback
+    def _handle_condition_change(self, event: Event) -> None:
+        old_state = event.data.get("old_state")
+        new_state = event.data.get("new_state")
+        if (old_state.state if old_state else None) == (
+            new_state.state if new_state else None
+        ):
+            return  # attribute-only change
+        self.hass.async_create_task(self.async_rebuild(resumed_at=dt_util.utcnow()))
 
     @callback
     def _handle_automation_toggle(self, event: Event) -> None:

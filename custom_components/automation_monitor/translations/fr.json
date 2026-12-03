@@ -16,7 +16,8 @@
         "menu_options": {
           "general": "Paramètres généraux",
           "entities": "Entités",
-          "automations": "Automatisations"
+          "automations": "Automatisations",
+          "conditions": "Surveillance conditionnelle"
         }
       },
       "general": {
@@ -54,7 +55,22 @@
       "automation_exclusions": {
         "title": "Exclusion d'automatisation",
         "description": "Seules les automatisations sélectionnées à l'écran précédent apparaissent ci-dessous - rien d'autre ne change ici. Pour chacune : de quel(s) capteur(s) elle doit être exclue."
+      },
+      "conditions": {
+        "title": "Surveillance conditionnelle",
+        "description": "Étiquettes dont les automatisations/entités/appareils ne sont surveillés que lorsqu'un capteur a un état précis - p. ex. une étiquette « dépend de la présence » sur les automatisations utilisant des appareils branchés sur des prises connectées coupées quand vous partez, vérifiées seulement tant que « présence à la maison » est activé. Tant que la condition n'est pas remplie, tout ce qui porte l'étiquette est traité comme une étiquette exclue (les deux capteurs), et les échecs déjà suivis de ces automatisations sont effacés. Le capteur et l'état de chaque étiquette se saisissent à l'écran suivant.",
+        "data": {
+          "conditional_labels_select": "Étiquettes conditionnelles",
+          "condition_grace_minutes": "Délai de grâce après que la condition est de nouveau remplie (minutes, automatisations échouées uniquement)"
+        }
+      },
+      "condition_rules": {
+        "title": "Conditions",
+        "description": "Pour chaque étiquette choisie à l'écran précédent : le capteur et le ou les états dans lesquels elle est surveillée. Utilisez l'état brut, pas celui affiché (p. ex. `on`/`off`, `home`/`not_home`), plusieurs séparés par des virgules. Si le capteur est indisponible ou absent, la surveillance reste active."
       }
+    },
+    "error": {
+      "missing_states": "Indiquez au moins un état pour chaque étiquette."
     }
   },
   "entity": {

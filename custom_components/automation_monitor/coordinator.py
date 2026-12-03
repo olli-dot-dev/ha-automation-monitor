@@ -13,15 +13,21 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
 from .classification import SCRIPT_EXECUTION_FINISHED, is_execution_failure
+from .conditions import condition_entities
 from .const import (
+    CONF_CONDITION_GRACE_MINUTES,
+    CONF_CONDITIONAL_LABELS,
     CONF_ENTITY_STREAK_OVERRIDES,
     CONF_EXCLUDED_AUTOMATIONS,
     CONF_EXCLUDED_LABELS,
     CONF_FAILURE_STREAK_THRESHOLD,
     CONF_IGNORED_ERROR_TEXTS,
+    DEFAULT_CONDITION_GRACE_MINUTES,
+    DEFAULT_CONDITIONAL_LABELS,
     DEFAULT_ENTITY_STREAK_OVERRIDES,
     DEFAULT_EXCLUDED_AUTOMATIONS,
     DEFAULT_EXCLUDED_LABELS,
@@ -31,7 +37,7 @@ from .const import (
     EVENT_AUTOMATION_TRIGGERED,
     SCOPE_FAILED_AUTOMATIONS,
 )
-from .labels import entity_has_excluded_label
+from .labels import entity_has_excluded_label, entity_suppressed_by_conditions
 from .trigger_fingerprint import trigger_fingerprint
 
 _LOGGER = logging.getLogger(__name__)
@@ -72,6 +78,7 @@ class AutomationMonitorCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any
         self.data: dict[str, dict[str, Any]] = {}
         self._entry = entry
         self._remove_listener: Any = None
+        self._remove_condition_listener: Any = None
         # Consecutive-failure count per _path_key(entity_id, fingerprint),
         # purely in-memory (not persisted across restarts, same as `.data`
         # - see README "A Home Assistant restart resets both sensors").
@@ -100,6 +107,29 @@ class AutomationMonitorCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any
     def _excluded_automations(self) -> dict[str, list[str]]:
         return self._entry.options.get(
             CONF_EXCLUDED_AUTOMATIONS, DEFAULT_EXCLUDED_AUTOMATIONS
+        )
+
+    @property
+    def _conditional_labels(self) -> dict[str, dict[str, Any]]:
+        return self._entry.options.get(
+            CONF_CONDITIONAL_LABELS, DEFAULT_CONDITIONAL_LABELS
+        )
+
+    @property
+    def _condition_grace_minutes(self) -> float:
+        return self._entry.options.get(
+            CONF_CONDITION_GRACE_MINUTES, DEFAULT_CONDITION_GRACE_MINUTES
+        )
+
+    def _suppressed_by_conditions(self, entity_id: str) -> bool:
+        """Whether `entity_id` carries a conditional label whose condition
+        is currently unmet, or met for less than the grace period (see
+        CONF_CONDITIONAL_LABELS / CONF_CONDITION_GRACE_MINUTES)."""
+        return entity_suppressed_by_conditions(
+            self.hass,
+            entity_id,
+            self._conditional_labels,
+            grace_minutes=self._condition_grace_minutes,
         )
 
     @property
@@ -199,12 +229,57 @@ class AutomationMonitorCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any
         self._remove_listener = self.hass.bus.async_listen(
             EVENT_AUTOMATION_TRIGGERED, self._handle_automation_triggered
         )
+        cond_entities = condition_entities(self._conditional_labels)
+        if cond_entities:
+            self._remove_condition_listener = async_track_state_change_event(
+                self.hass, cond_entities, self._handle_condition_change
+            )
 
     @callback
     def async_unload(self) -> None:
         if self._remove_listener is not None:
             self._remove_listener()
             self._remove_listener = None
+        if self._remove_condition_listener is not None:
+            self._remove_condition_listener()
+            self._remove_condition_listener = None
+
+    @callback
+    def _handle_condition_change(self, event: Event) -> None:
+        """A conditional label's condition entity changed state - drop
+        every tracked failure (and its streak) of an automation that is
+        now suppressed. Typical case: leaving home switches off an outlet
+        a few seconds before presence flips to "away", and an automation
+        touching the device behind it fails in between - that failure is
+        exactly the false alarm conditional labels exist to avoid, so it
+        must not outlive the condition becoming unmet."""
+        old_state = event.data.get("old_state")
+        new_state = event.data.get("new_state")
+        if (old_state.state if old_state else None) == (
+            new_state.state if new_state else None
+        ):
+            return  # attribute-only change
+        suppressed_ids = {
+            info["entity_id"]
+            for info in self.data.values()
+            if self._suppressed_by_conditions(info["entity_id"])
+        }
+        streak_ids = {key.split("::", 1)[0] for key in self._streaks}
+        suppressed_ids |= {
+            entity_id
+            for entity_id in streak_ids - suppressed_ids
+            if self._suppressed_by_conditions(entity_id)
+        }
+        if not suppressed_ids:
+            return
+        prefixes = tuple(self._path_key(e, "") for e in suppressed_ids)
+        for key in [k for k in self._streaks if k.startswith(prefixes)]:
+            self._streaks.pop(key, None)
+        removed = [k for k in self.data if k.startswith(prefixes)]
+        for key in removed:
+            self.data.pop(key, None)
+        if removed:
+            self.async_set_updated_data(self.data)
 
     @callback
     def _handle_automation_triggered(self, event: Event) -> None:
@@ -225,6 +300,13 @@ class AutomationMonitorCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any
         # a reload.
         if SCOPE_FAILED_AUTOMATIONS in self._excluded_automations.get(entity_id, []):
             return
+        # Conditional label (CONF_CONDITIONAL_LABELS) whose condition is
+        # currently unmet, e.g. "only while someone is home" - not checked
+        # at all right now. Re-checked once the trace has finished too
+        # (see _async_process_trigger), since the condition can flip
+        # while the run is still in progress.
+        if self._suppressed_by_conditions(entity_id):
+            return
         self.hass.async_create_task(self._async_process_trigger(entity_id))
 
     async def _async_process_trigger(self, entity_id: str) -> None:
@@ -232,6 +314,13 @@ class AutomationMonitorCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any
         if trace is None:
             # Trace never showed up as finished, or reading it failed -
             # leave existing state untouched rather than guessing.
+            return
+
+        # Condition may have become unmet while this run was in progress
+        # (e.g. leaving home mid-run) - same treatment as if it had
+        # already been unmet at trigger time, see
+        # _handle_automation_triggered.
+        if self._suppressed_by_conditions(entity_id):
             return
 
         # Which of entity_id's own triggers caused this particular run
