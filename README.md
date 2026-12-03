@@ -286,6 +286,15 @@ treated exactly like an excluded label (General settings), both sensors:
 - **Entity or device with the label**: not tracked by
   `sensor.linked_entities_unavailable`.
 
+Each label has its own sensor and state(s), so different labels can be
+tied to different sensors, e.g.:
+
+| Label | Sensor | Monitored while |
+| --- | --- | --- |
+| Presence dependent | `binary_sensor.home_occupied` | `on` |
+| Office | `binary_sensor.office_occupied` | `on` |
+| Holiday home | `person.alex` | `home`, `holiday_home` |
+
 Details:
 
 - **States** are raw states, not the displayed/translated ones (`on`/
