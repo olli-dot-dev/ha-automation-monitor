@@ -139,6 +139,42 @@ DEFAULT_EXCLUDED_AUTOMATIONS: dict[str, list[str]] = {}
 CONF_IGNORED_ERROR_TEXTS = "ignored_error_texts"
 DEFAULT_IGNORED_ERROR_TEXTS: list[str] = []
 
+# Options flow: conditional labels - {label_id: {"entity_id": <condition
+# entity>, "states": [<state>, ...]}} (rule keys: conditions.py
+# RULE_ENTITY_ID/RULE_STATES). Everything carrying such a label is only
+# monitored while the condition entity is in one of the listed states,
+# e.g. label "presence_dependent" -> only while
+# `binary_sensor.home_occupied` is `on`. Use case: leaving home switches
+# off several smart plugs, and every automation touching a device behind
+# one of them (HomePods, ...) used to show up as failed / its entities as
+# unavailable, although nothing was actually broken.
+#
+# While the condition is NOT met, a labeled object is treated exactly
+# like one carrying an excluded label (CONF_EXCLUDED_LABELS), both
+# sensors:
+# - automation labeled: its runs are not classified (failed_automations),
+#   it's skipped as a reference-map source (linked_entities_unavailable),
+#   and already-tracked failures of it are cleared the moment the
+#   condition becomes unmet (a failure caused by the outlet switching off
+#   just before presence flips is exactly the false alarm to avoid).
+# - entity/device labeled: not tracked by linked_entities_unavailable.
+# When the condition becomes met again, the unavailable threshold for
+# re-tracked entities counts from that moment, not from their (possibly
+# hours-old) last_changed - see linked_entities_coordinator.py.
+#
+# Missing/unavailable/unknown condition entity counts as "met" (fail-open),
+# see conditions.condition_met.
+CONF_CONDITIONAL_LABELS = "conditional_labels"
+DEFAULT_CONDITIONAL_LABELS: dict[str, dict] = {}
+
+# Options flow: minutes after a conditional label's condition becomes met
+# again during which failed_automations still ignores runs of labeled
+# automations - devices powered back on by the same "arrived home" event
+# need a moment to boot/reconnect, and arrival automations using them
+# would otherwise fail exactly in that window. 0 disables it.
+CONF_CONDITION_GRACE_MINUTES = "condition_grace_minutes"
+DEFAULT_CONDITION_GRACE_MINUTES = 5
+
 SCOPE_FAILED_AUTOMATIONS = "failed_automations"
 SCOPE_LINKED_ENTITIES_UNAVAILABLE = "linked_entities_unavailable"
 EXCLUSION_SCOPES = [SCOPE_FAILED_AUTOMATIONS, SCOPE_LINKED_ENTITIES_UNAVAILABLE]

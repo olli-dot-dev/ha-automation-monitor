@@ -16,7 +16,8 @@
         "menu_options": {
           "general": "Ajustes generales",
           "entities": "Entidades",
-          "automations": "Automatizaciones"
+          "automations": "Automatizaciones",
+          "conditions": "Supervisión condicional"
         }
       },
       "general": {
@@ -54,7 +55,22 @@
       "automation_exclusions": {
         "title": "Exclusión de automatización",
         "description": "Abajo solo aparecen las automatizaciones seleccionadas en la pantalla anterior; nada más cambia aquí. Para cada una: de qué sensor(es) debe excluirse."
+      },
+      "conditions": {
+        "title": "Supervisión condicional",
+        "description": "Etiquetas cuyas automatizaciones/entidades/dispositivos solo se supervisan mientras un sensor tenga un estado concreto - p. ej. una etiqueta «depende de presencia» en automatizaciones que usan dispositivos en enchufes inteligentes que se apagan al salir de casa, comprobadas solo mientras «presencia en casa» esté activo. Mientras la condición no se cumpla, todo lo que lleve la etiqueta se trata como una etiqueta excluida (ambos sensores) y se borran los fallos ya registrados de esas automatizaciones. El sensor y el estado de cada etiqueta se introducen en la siguiente pantalla.",
+        "data": {
+          "conditional_labels_select": "Etiquetas condicionales",
+          "condition_grace_minutes": "Periodo de gracia tras volver a cumplirse la condición (minutos, solo automatizaciones fallidas)"
+        }
+      },
+      "condition_rules": {
+        "title": "Condiciones",
+        "description": "Para cada etiqueta elegida en la pantalla anterior: el sensor y el/los estado(s) en los que se supervisa. Usa el estado bruto, no el mostrado (p. ej. `on`/`off`, `home`/`not_home`), varios separados por comas. Si el sensor no está disponible o no existe, la supervisión sigue activa."
       }
+    },
+    "error": {
+      "missing_states": "Indica al menos un estado para cada etiqueta."
     }
   },
   "entity": {

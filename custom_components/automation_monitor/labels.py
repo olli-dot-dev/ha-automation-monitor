@@ -15,9 +15,15 @@ entity_ids.
 
 from __future__ import annotations
 
+from datetime import datetime
+from typing import Any, Mapping
+
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
+
+from .conditions import condition_entities, suppressing_labels
 
 
 def entity_has_excluded_label(
@@ -31,19 +37,64 @@ def entity_has_excluded_label(
     linked_entities_coordinator.py) - same check either way."""
     if not excluded_labels:
         return False
+    return bool(entity_labels(hass, entity_id) & excluded_labels)
 
+
+def entity_labels(hass: HomeAssistant, entity_id: str) -> set[str]:
+    """All labels on `entity_id` itself plus on the device it belongs
+    to - see entity_has_excluded_label for why both count. Empty set for
+    an entity that isn't in the registry."""
     ent_reg = er.async_get(hass)
     entry = ent_reg.async_get(entity_id)
     if entry is None:
-        return False
+        return set()
 
-    if entry.labels & excluded_labels:
-        return True
-
+    labels = set(entry.labels)
     if entry.device_id:
-        dev_reg = dr.async_get(hass)
-        device = dev_reg.async_get(entry.device_id)
-        if device is not None and device.labels & excluded_labels:
-            return True
+        device = dr.async_get(hass).async_get(entry.device_id)
+        if device is not None:
+            labels |= set(device.labels)
+    return labels
 
-    return False
+
+def condition_states(
+    hass: HomeAssistant, rules: Mapping[str, Mapping[str, Any]]
+) -> dict[str, tuple[str | None, datetime | None]]:
+    """Current (state, last_changed) of every condition entity used by
+    `rules` (CONF_CONDITIONAL_LABELS) - read once per check, so a whole
+    rebuild sees one consistent snapshot instead of re-reading per
+    referenced entity."""
+    result: dict[str, tuple[str | None, datetime | None]] = {}
+    for cond_entity_id in condition_entities(rules):
+        state = hass.states.get(cond_entity_id)
+        if state is not None:
+            result[cond_entity_id] = (state.state, state.last_changed)
+    return result
+
+
+def entity_suppressed_by_conditions(
+    hass: HomeAssistant,
+    entity_id: str,
+    rules: Mapping[str, Mapping[str, Any]],
+    *,
+    grace_minutes: float = 0,
+    states: Mapping[str, tuple[str | None, datetime | None]] | None = None,
+    now: datetime | None = None,
+) -> bool:
+    """True if `entity_id` (or its device) carries a conditional label
+    whose condition is currently NOT met - i.e. it must not be checked
+    right now. See CONF_CONDITIONAL_LABELS in const.py / conditions.py.
+    `states`/`now` can be passed in to share one snapshot across many
+    calls (see linked_entities_coordinator.py)."""
+    if not rules:
+        return False
+    labels = entity_labels(hass, entity_id) & set(rules)
+    if not labels:
+        return False
+    if states is None:
+        states = condition_states(hass, rules)
+    return bool(
+        suppressing_labels(
+            labels, rules, states, now or dt_util.utcnow(), grace_minutes
+        )
+    )

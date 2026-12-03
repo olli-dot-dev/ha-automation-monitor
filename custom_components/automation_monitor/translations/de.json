@@ -16,7 +16,8 @@
         "menu_options": {
           "general": "Allgemeine Einstellungen",
           "entities": "Entitäten",
-          "automations": "Automationen"
+          "automations": "Automationen",
+          "conditions": "Bedingte Überwachung"
         }
       },
       "general": {
@@ -54,7 +55,22 @@
       "automation_exclusions": {
         "title": "Automations-Ausschluss",
         "description": "Unten erscheinen nur die Automationen, die du auf dem vorherigen Bildschirm ausgewählt hast - sonst ändert sich hier nichts. Für jede: von welchem/welchen Sensor(en) sie ausgeschlossen werden soll."
+      },
+      "conditions": {
+        "title": "Bedingte Überwachung",
+        "description": "Labels, deren Automationen/Entitäten/Geräte nur überwacht werden, solange ein Sensor einen bestimmten Zustand hat - z.B. ein Label „Anwesenheitsabhängig“ an Automationen mit Geräten an schaltbaren Steckdosen, die beim Verlassen des Hauses ausgeschaltet werden, geprüft nur solange „Zuhause anwesend“ an ist. Solange die Bedingung nicht erfüllt ist, wird alles mit diesem Label wie ein ausgeschlossenes Label behandelt (beide Sensoren), und bereits erfasste Fehlschläge dieser Automationen werden gelöscht. Sensor und Zustand je Label werden auf dem nächsten Bildschirm eingegeben.",
+        "data": {
+          "conditional_labels_select": "Bedingte Labels",
+          "condition_grace_minutes": "Karenzzeit, nachdem die Bedingung wieder erfüllt ist (Minuten, nur fehlgeschlagene Automationen)"
+        }
+      },
+      "condition_rules": {
+        "title": "Bedingungen",
+        "description": "Für jedes auf dem vorherigen Bildschirm gewählte Label: der Sensor und der/die Zustände, in denen überwacht wird. Den Rohzustand verwenden, nicht den angezeigten (z.B. `on`/`off`, `home`/`not_home`), mehrere durch Komma getrennt. Ist der Sensor nicht verfügbar oder fehlt, bleibt die Überwachung aktiv."
       }
+    },
+    "error": {
+      "missing_states": "Bitte für jedes Label mindestens einen Zustand angeben."
     }
   },
   "entity": {

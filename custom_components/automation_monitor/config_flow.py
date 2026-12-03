@@ -15,9 +15,13 @@ import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import callback
+from homeassistant.helpers import label_registry as lr
 from homeassistant.helpers import selector
 
+from .conditions import RULE_ENTITY_ID, RULE_STATES, parse_states
 from .const import (
+    CONF_CONDITION_GRACE_MINUTES,
+    CONF_CONDITIONAL_LABELS,
     CONF_ENTITY_STREAK_OVERRIDES,
     CONF_EXCLUDE_OFF_AUTOMATIONS,
     CONF_EXCLUDED_AUTOMATIONS,
@@ -28,6 +32,8 @@ from .const import (
     CONF_NOTIFY_FAILED_AUTOMATIONS,
     CONF_NOTIFY_LINKED_ENTITIES_UNAVAILABLE,
     CONF_UNAVAILABLE_THRESHOLD_MINUTES,
+    DEFAULT_CONDITION_GRACE_MINUTES,
+    DEFAULT_CONDITIONAL_LABELS,
     DEFAULT_ENTITY_STREAK_OVERRIDES,
     DEFAULT_EXCLUDE_OFF_AUTOMATIONS,
     DEFAULT_EXCLUDED_AUTOMATIONS,
@@ -47,6 +53,12 @@ from .const import (
 # strips them back out).
 _STREAK_OVERRIDE_SELECT = "streak_override_entities"
 _EXCLUDED_AUTOMATIONS_SELECT = "excluded_automations_entities"
+_CONDITIONAL_LABELS_SELECT = "conditional_labels_select"
+
+# Suffixes for the two per-label fields on step "condition_rules" - the
+# field key is "<label name>: <suffix>" (see async_step_condition_rules).
+_RULE_FIELD_ENTITY = "sensor"
+_RULE_FIELD_STATES = "states"
 
 
 class AutomationMonitorConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -135,13 +147,18 @@ class AutomationMonitorOptionsFlow(config_entries.OptionsFlow):
         # async_step_automations).
         self._pending_ignored_entities: list[str] = []
         self._pending_exclude_off_automations: bool = False
+        # field_key -> (label_id, RULE_ENTITY_ID|RULE_STATES), built by
+        # async_step_condition_rules - same reasoning as the two maps above.
+        self._condition_field_labels: dict[str, tuple[str, str]] = {}
+        self._condition_labels: list[str] = []
+        self._pending_condition_grace: float = DEFAULT_CONDITION_GRACE_MINUTES
 
     async def async_step_init(
         self, user_input: dict | None = None
     ) -> config_entries.ConfigFlowResult:
         return self.async_show_menu(
             step_id="init",
-            menu_options=["general", "entities", "automations"],
+            menu_options=["general", "entities", "automations", "conditions"],
         )
 
     async def async_step_general(
@@ -396,6 +413,118 @@ class AutomationMonitorOptionsFlow(config_entries.OptionsFlow):
             step_id="automation_exclusions", data_schema=vol.Schema(schema_dict)
         )
 
+    async def async_step_conditions(
+        self, user_input: dict | None = None
+    ) -> config_entries.ConfigFlowResult:
+        """Conditional labels (CONF_CONDITIONAL_LABELS): pick the labels
+        here, enter each one's condition entity + states on the next
+        screen ("condition_rules") - same picker-then-detail shape as
+        "entities"/"automations"."""
+        if user_input is not None:
+            self._pending_condition_grace = user_input.get(
+                CONF_CONDITION_GRACE_MINUTES, DEFAULT_CONDITION_GRACE_MINUTES
+            )
+            labels: list[str] = user_input.get(_CONDITIONAL_LABELS_SELECT, [])
+            if labels:
+                self._condition_labels = labels
+                return await self.async_step_condition_rules()
+            return self._finish_conditions({})
+
+        current_rules = self.config_entry.options.get(
+            CONF_CONDITIONAL_LABELS, DEFAULT_CONDITIONAL_LABELS
+        )
+        current_grace = self.config_entry.options.get(
+            CONF_CONDITION_GRACE_MINUTES, DEFAULT_CONDITION_GRACE_MINUTES
+        )
+        schema = vol.Schema(
+            {
+                vol.Optional(
+                    _CONDITIONAL_LABELS_SELECT, default=list(current_rules)
+                ): selector.LabelSelector(selector.LabelSelectorConfig(multiple=True)),
+                vol.Required(
+                    CONF_CONDITION_GRACE_MINUTES, default=current_grace
+                ): selector.NumberSelector(
+                    selector.NumberSelectorConfig(min=0, max=120, mode="box")
+                ),
+            }
+        )
+        return self.async_show_form(step_id="conditions", data_schema=schema)
+
+    def _label_display_name(self, label_id: str) -> str:
+        label = lr.async_get(self.hass).async_get_label(label_id)
+        return label.name if label else label_id
+
+    async def async_step_condition_rules(
+        self, user_input: dict | None = None
+    ) -> config_entries.ConfigFlowResult:
+        """Dynamically built: a condition-entity picker plus a states text
+        field per label picked in "conditions". Field keys are
+        "<label name>: sensor" / "<label name>: states" - see
+        async_step_streak_overrides for why the key itself is human
+        readable and mapped back via `_condition_field_labels`."""
+        errors: dict[str, str] = {}
+        current_rules = dict(
+            self.config_entry.options.get(
+                CONF_CONDITIONAL_LABELS, DEFAULT_CONDITIONAL_LABELS
+            )
+        )
+        if user_input is not None:
+            rules = self._rules_from_input(user_input)
+            if all(rule[RULE_STATES] for rule in rules.values()):
+                return self._finish_conditions(rules)
+            errors["base"] = "missing_states"
+            # Re-show with what was just entered, not the saved values.
+            current_rules.update(rules)
+
+        self._condition_field_labels = {}
+        schema_dict: dict[Any, Any] = {}
+        used_names: set[str] = set()
+        for label_id in self._condition_labels:
+            name = self._label_display_name(label_id)
+            if name in used_names:
+                name = f"{name} ({label_id})"
+            used_names.add(name)
+            rule = current_rules.get(label_id, {})
+
+            entity_key = f"{name}: {_RULE_FIELD_ENTITY}"
+            states_key = f"{name}: {_RULE_FIELD_STATES}"
+            self._condition_field_labels[entity_key] = (label_id, RULE_ENTITY_ID)
+            self._condition_field_labels[states_key] = (label_id, RULE_STATES)
+
+            entity_marker = (
+                vol.Required(entity_key, default=rule[RULE_ENTITY_ID])
+                if rule.get(RULE_ENTITY_ID)
+                else vol.Required(entity_key)
+            )
+            schema_dict[entity_marker] = selector.EntitySelector(
+                selector.EntitySelectorConfig()
+            )
+            schema_dict[
+                vol.Required(
+                    states_key,
+                    default=", ".join(parse_states(rule.get(RULE_STATES))) or "on",
+                )
+            ] = selector.TextSelector()
+
+        return self.async_show_form(
+            step_id="condition_rules",
+            data_schema=vol.Schema(schema_dict),
+            errors=errors,
+        )
+
+    def _rules_from_input(
+        self, user_input: dict[str, Any]
+    ) -> dict[str, dict[str, Any]]:
+        rules: dict[str, dict[str, Any]] = {}
+        for key, value in user_input.items():
+            mapped = self._condition_field_labels.get(key)
+            if mapped is None:
+                continue
+            label_id, field = mapped
+            rule = rules.setdefault(label_id, {RULE_ENTITY_ID: None, RULE_STATES: []})
+            rule[field] = parse_states(value) if field == RULE_STATES else value
+        return rules
+
     def _finish_general(
         self, user_input: dict[str, Any]
     ) -> config_entries.ConfigFlowResult:
@@ -417,6 +546,18 @@ class AutomationMonitorOptionsFlow(config_entries.OptionsFlow):
             self._streak_field_entities[key]: value
             for key, value in overrides_input.items()
             if key in self._streak_field_entities
+        }
+        return self.async_create_entry(title="", data=data)
+
+    def _finish_conditions(
+        self, rules: dict[str, dict[str, Any]]
+    ) -> config_entries.ConfigFlowResult:
+        data = dict(self.config_entry.options)
+        data[CONF_CONDITION_GRACE_MINUTES] = self._pending_condition_grace
+        data[CONF_CONDITIONAL_LABELS] = {
+            label_id: rule
+            for label_id, rule in rules.items()
+            if rule.get(RULE_ENTITY_ID)
         }
         return self.async_create_entry(title="", data=data)
 
