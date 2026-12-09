@@ -15,9 +15,10 @@ from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
+from homeassistant.util import dt as dt_util
 
 from .classification import SCRIPT_EXECUTION_FINISHED, is_execution_failure
-from .conditions import condition_entities
+from .conditions import condition_entities, condition_transitions
 from .const import (
     CONF_CONDITION_GRACE_MINUTES,
     CONF_CONDITIONAL_LABELS,
@@ -87,6 +88,15 @@ class AutomationMonitorCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any
         # `.data` (kept encapsulated since the reset service needs to
         # touch both together - see reset()).
         self._streaks: dict[str, int] = {}
+        # label_id -> time its conditional label's condition last went
+        # from unmet to met (CONF_CONDITION_GRACE_MINUTES). Only set by an
+        # observed transition in _handle_condition_change, never derived
+        # from the condition entity's last_changed: that also moves on a
+        # switch between two allowed states (person home -> holiday_home)
+        # and after every HA restart, neither of which should restart the
+        # grace period. In-memory only - empty after a restart/reload,
+        # i.e. no grace period then.
+        self._condition_met_since: dict[str, datetime] = {}
 
     @staticmethod
     def _path_key(entity_id: str, fingerprint: str) -> str:
@@ -123,13 +133,15 @@ class AutomationMonitorCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any
 
     def _suppressed_by_conditions(self, entity_id: str) -> bool:
         """Whether `entity_id` carries a conditional label whose condition
-        is currently unmet, or met for less than the grace period (see
-        CONF_CONDITIONAL_LABELS / CONF_CONDITION_GRACE_MINUTES)."""
+        is currently unmet, or went from unmet to met less than the grace
+        period ago (see CONF_CONDITIONAL_LABELS /
+        CONF_CONDITION_GRACE_MINUTES, _condition_met_since)."""
         return entity_suppressed_by_conditions(
             self.hass,
             entity_id,
             self._conditional_labels,
             grace_minutes=self._condition_grace_minutes,
+            met_since=self._condition_met_since,
         )
 
     @property
@@ -252,13 +264,27 @@ class AutomationMonitorCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any
         a few seconds before presence flips to "away", and an automation
         touching the device behind it fails in between - that failure is
         exactly the false alarm conditional labels exist to avoid, so it
-        must not outlive the condition becoming unmet."""
+        must not outlive the condition becoming unmet.
+
+        Also the only place the grace period starts: a rule whose
+        condition went from unmet to met right now gets its
+        _condition_met_since stamped. A change between two allowed states
+        doesn't count as a transition, so it neither starts a grace period
+        nor (via the suppression check below) clears tracked failures."""
         old_state = event.data.get("old_state")
         new_state = event.data.get("new_state")
-        if (old_state.state if old_state else None) == (
-            new_state.state if new_state else None
-        ):
+        old = old_state.state if old_state else None
+        new = new_state.state if new_state else None
+        if old == new:
             return  # attribute-only change
+        became_met, became_unmet = condition_transitions(
+            self._conditional_labels, event.data.get("entity_id"), old, new
+        )
+        now = dt_util.utcnow()
+        for label in became_met:
+            self._condition_met_since[label] = now
+        for label in became_unmet:
+            self._condition_met_since.pop(label, None)
         suppressed_ids = {
             info["entity_id"]
             for info in self.data.values()

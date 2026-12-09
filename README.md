@@ -310,6 +310,9 @@ Details:
   labeled automations for this long - devices powered back on by the
   same "arrived home" event need a moment to boot, and arrival
   automations using them would otherwise fail exactly in that window.
+  It only starts on an actual change from *not met* to *met* - not when
+  the sensor switches between two allowed states (e.g. `home` →
+  `holiday_home`), and not after a Home Assistant restart.
   For `sensor.linked_entities_unavailable`, the regular unavailable
   threshold does the same job: it counts from the moment monitoring
   resumed, not from when the (possibly hours-unavailable) device last

@@ -38,14 +38,9 @@ def parse_states(text: str | Iterable[str] | None) -> list[str]:
     return [item.strip() for item in items if isinstance(item, str) and item.strip()]
 
 
-def condition_met(
-    state: str | None,
-    last_changed: datetime | None,
-    allowed_states: Iterable[str],
-    now: datetime,
-    grace_minutes: float = 0,
-) -> bool:
-    """Whether one rule's condition currently counts as met.
+def condition_met(state: str | None, allowed_states: Iterable[str]) -> bool:
+    """Whether one rule's condition is currently met, purely from the
+    condition entity's state.
 
     - `state` None (entity missing) or `unavailable`/`unknown`: met
       (fail-open). A broken presence sensor must not silently switch
@@ -53,48 +48,88 @@ def condition_met(
       unnoticed) is worse than the cost of an occasional false alarm.
     - No allowed states configured: met (an incomplete rule is a no-op
       instead of disabling monitoring).
-    - State in `allowed_states`: met, unless it only *became* met less
-      than `grace_minutes` ago - gives devices that were powered off
-      while the condition was unmet (e.g. a HomePod on a switched
-      outlet) time to boot before their automations count again.
+    - State in `allowed_states`: met.
     - Otherwise: not met.
+
+    The grace period is deliberately *not* part of this - it depends on
+    when the condition last went from unmet to met, which a state's
+    `last_changed` can't tell (see in_grace_period / condition_transitions).
     """
     allowed = set(allowed_states)
     if state is None or state in _UNKNOWN_STATES or not allowed:
         return True
-    if state not in allowed:
+    return state in allowed
+
+
+def in_grace_period(
+    met_since: datetime | None, now: datetime, grace_minutes: float = 0
+) -> bool:
+    """Whether a condition that went from unmet to met at `met_since` is
+    still inside its grace period - gives devices that were powered off
+    while the condition was unmet (e.g. a HomePod on a switched outlet)
+    time to boot before their automations count again. `met_since` None
+    means no such transition has been observed (since setup), so no
+    grace period applies - in particular not after an HA restart or a
+    switch between two allowed states."""
+    if not grace_minutes or met_since is None:
         return False
-    if grace_minutes and last_changed is not None:
-        return now - last_changed >= timedelta(minutes=grace_minutes)
-    return True
+    return now - met_since < timedelta(minutes=grace_minutes)
+
+
+def condition_transitions(
+    rules: Mapping[str, Mapping[str, Any]],
+    entity_id: str,
+    old_state: str | None,
+    new_state: str | None,
+) -> tuple[set[str], set[str]]:
+    """For one state change of condition entity `entity_id`, which rules
+    (label_ids) went from unmet to met, and which from met to unmet.
+    A change between two states that are both met (e.g. person `home` ->
+    `holiday_home`, both allowed, or `unavailable` -> `on` via fail-open)
+    or both unmet is neither - that's what keeps the grace period from
+    restarting when nothing about the condition actually changed."""
+    became_met: set[str] = set()
+    became_unmet: set[str] = set()
+    for label, rule in rules.items():
+        if not isinstance(rule, Mapping) or rule.get(RULE_ENTITY_ID) != entity_id:
+            continue
+        allowed = parse_states(rule.get(RULE_STATES))
+        was_met = condition_met(old_state, allowed)
+        is_met = condition_met(new_state, allowed)
+        if is_met and not was_met:
+            became_met.add(label)
+        elif was_met and not is_met:
+            became_unmet.add(label)
+    return became_met, became_unmet
 
 
 def suppressing_labels(
     labels: Iterable[str],
     rules: Mapping[str, Mapping[str, Any]],
-    states: Mapping[str, tuple[str | None, datetime | None]],
+    states: Mapping[str, str | None],
     now: datetime,
     grace_minutes: float = 0,
+    met_since: Mapping[str, datetime] | None = None,
 ) -> set[str]:
     """Which of `labels` currently suppress monitoring - i.e. carry a
-    rule whose condition is not met. `states` maps condition entity_id
-    -> (state, last_changed), missing entities simply absent. An object
-    carrying several conditional labels is suppressed as soon as *any*
-    one of them is unmet (each label is an independent "only check
-    while ..." restriction, so all of them have to hold)."""
+    rule whose condition is not met, or was met again (unmet -> met,
+    see condition_transitions) less than `grace_minutes` ago.
+    `states` maps condition entity_id -> state, missing entities simply
+    absent. `met_since` maps label_id -> time of its last unmet -> met
+    transition. An object carrying several conditional labels is
+    suppressed as soon as *any* one of them is unmet (each label is an
+    independent "only check while ..." restriction, so all of them have
+    to hold)."""
+    met_since = met_since or {}
     suppressed: set[str] = set()
     for label in labels:
         rule = rules.get(label)
         if not rule:
             continue
-        state, last_changed = states.get(rule.get(RULE_ENTITY_ID), (None, None))
-        if not condition_met(
-            state,
-            last_changed,
-            parse_states(rule.get(RULE_STATES)),
-            now,
-            grace_minutes,
-        ):
+        state = states.get(rule.get(RULE_ENTITY_ID))
+        if not condition_met(state, parse_states(rule.get(RULE_STATES))):
+            suppressed.add(label)
+        elif in_grace_period(met_since.get(label), now, grace_minutes):
             suppressed.add(label)
     return suppressed
 

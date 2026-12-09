@@ -59,16 +59,16 @@ def entity_labels(hass: HomeAssistant, entity_id: str) -> set[str]:
 
 def condition_states(
     hass: HomeAssistant, rules: Mapping[str, Mapping[str, Any]]
-) -> dict[str, tuple[str | None, datetime | None]]:
-    """Current (state, last_changed) of every condition entity used by
+) -> dict[str, str | None]:
+    """Current state of every condition entity used by
     `rules` (CONF_CONDITIONAL_LABELS) - read once per check, so a whole
     rebuild sees one consistent snapshot instead of re-reading per
     referenced entity."""
-    result: dict[str, tuple[str | None, datetime | None]] = {}
+    result: dict[str, str | None] = {}
     for cond_entity_id in condition_entities(rules):
         state = hass.states.get(cond_entity_id)
         if state is not None:
-            result[cond_entity_id] = (state.state, state.last_changed)
+            result[cond_entity_id] = state.state
     return result
 
 
@@ -78,12 +78,16 @@ def entity_suppressed_by_conditions(
     rules: Mapping[str, Mapping[str, Any]],
     *,
     grace_minutes: float = 0,
-    states: Mapping[str, tuple[str | None, datetime | None]] | None = None,
+    met_since: Mapping[str, datetime] | None = None,
+    states: Mapping[str, str | None] | None = None,
     now: datetime | None = None,
 ) -> bool:
     """True if `entity_id` (or its device) carries a conditional label
     whose condition is currently NOT met - i.e. it must not be checked
-    right now. See CONF_CONDITIONAL_LABELS in const.py / conditions.py.
+    right now, or was met again less than `grace_minutes` ago. `met_since`
+    (label_id -> time of its last unmet -> met transition) is tracked by
+    the caller, see AutomationMonitorCoordinator._handle_condition_change.
+    See CONF_CONDITIONAL_LABELS in const.py / conditions.py.
     `states`/`now` can be passed in to share one snapshot across many
     calls (see linked_entities_coordinator.py)."""
     if not rules:
@@ -95,6 +99,11 @@ def entity_suppressed_by_conditions(
         states = condition_states(hass, rules)
     return bool(
         suppressing_labels(
-            labels, rules, states, now or dt_util.utcnow(), grace_minutes
+            labels,
+            rules,
+            states,
+            now or dt_util.utcnow(),
+            grace_minutes,
+            met_since,
         )
     )
