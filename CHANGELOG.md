@@ -22,6 +22,20 @@ All notable changes to Automation Monitor are documented here.
   sensor keeps monitoring active (fail-open). See README → Configuration
   → Conditional monitoring. Contributed by **@faraww** (PR #7).
 
+  Verified against a live HA 2026.10.1 instance (2026-12-09), with an
+  `input_boolean` as condition entity and a 1-minute grace period:
+  options flow (label picker → per-label sensor/states) saves and
+  reloads; a failure is tracked while the condition is met (no grace
+  period right after the reload); switching the condition off clears it
+  together with its Repairs issue, and runs while it's off are ignored;
+  a labeled linked entity unavailable while the condition is off isn't
+  flagged; after switching back on, a run inside the grace period is
+  ignored, and the labeled entity (unavailable for minutes by then) is
+  only flagged one threshold after monitoring resumed; after the grace
+  period, failures are tracked again; an attribute-only change of the
+  condition entity changes nothing. The full pytest suite (87 tests)
+  passes.
+
 ## [0.10.2] - 2026-10-14
 
 - Fixed: `sensor.linked_entities_unavailable` could get stuck at `0` for
