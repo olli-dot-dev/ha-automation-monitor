@@ -18,7 +18,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
 from .classification import SCRIPT_EXECUTION_FINISHED, is_execution_failure
-from .conditions import condition_entities, condition_transitions
+from .conditions import condition_entities, event_transitions
 from .const import (
     CONF_CONDITION_GRACE_MINUTES,
     CONF_CONDITIONAL_LABELS,
@@ -271,15 +271,11 @@ class AutomationMonitorCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any
         _condition_met_since stamped. A change between two allowed states
         doesn't count as a transition, so it neither starts a grace period
         nor (via the suppression check below) clears tracked failures."""
-        old_state = event.data.get("old_state")
-        new_state = event.data.get("new_state")
-        old = old_state.state if old_state else None
-        new = new_state.state if new_state else None
-        if old == new:
-            return  # attribute-only change
-        became_met, became_unmet = condition_transitions(
-            self._conditional_labels, event.data.get("entity_id"), old, new
+        became_met, became_unmet = event_transitions(
+            self._conditional_labels, event.data
         )
+        if not became_met and not became_unmet:
+            return  # attribute-only change / no rule changed sides
         now = dt_util.utcnow()
         for label in became_met:
             self._condition_met_since[label] = now

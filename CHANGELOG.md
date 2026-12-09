@@ -2,6 +2,26 @@
 
 All notable changes to Automation Monitor are documented here.
 
+## [0.11.0] - 2026-12-09
+
+- New: **Conditional monitoring** (Configure → Conditional monitoring).
+  Ties one of HA's labels to a sensor and state(s), e.g. label
+  "Presence dependent" → only monitored while
+  `binary_sensor.home_occupied` is `on`. While the condition isn't met,
+  automations/entities/devices carrying the label are treated like an
+  excluded label (both sensors), and failures already tracked for
+  labeled automations are cleared. Avoids false alarms for automations
+  using devices behind smart plugs that are switched off when nobody is
+  home. A grace period (default 5 minutes) after the condition is met
+  again keeps `sensor.failed_automations` from flagging arrival
+  automations while those devices are still booting; it only starts on
+  an actual change from not met to met (not on a switch between two
+  allowed states, not after a restart). For
+  `sensor.linked_entities_unavailable`, the unavailable threshold counts
+  from the moment monitoring resumed. A missing/unavailable condition
+  sensor keeps monitoring active (fail-open). See README → Configuration
+  → Conditional monitoring. Contributed by **@faraww** (PR #7).
+
 ## [0.10.2] - 2026-10-14
 
 - Fixed: `sensor.linked_entities_unavailable` could get stuck at `0` for

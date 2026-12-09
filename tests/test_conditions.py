@@ -19,6 +19,7 @@ condition_met = _conditions.condition_met
 suppressing_labels = _conditions.suppressing_labels
 in_grace_period = _conditions.in_grace_period
 condition_transitions = _conditions.condition_transitions
+event_transitions = _conditions.event_transitions
 condition_entities = _conditions.condition_entities
 
 NOW = datetime(2026, 12, 3, 12, 0, tzinfo=timezone.utc)
@@ -127,6 +128,55 @@ def test_transition_ignores_rules_of_other_entities():
     assert condition_transitions(
         PERSON_RULES, "sun.sun", "below_horizon", "above_horizon"
     ) == ({"daytime"}, set())
+
+
+# --- event_transitions -------------------------------------------------------
+
+
+class _State:
+    """Stand-in for homeassistant.core.State - only `.state` is read."""
+
+    def __init__(self, state):
+        self.state = state
+
+
+def _event(entity_id, old, new):
+    return {
+        "entity_id": entity_id,
+        "old_state": None if old is None else _State(old),
+        "new_state": None if new is None else _State(new),
+    }
+
+
+def test_event_transition_unmet_to_met():
+    assert event_transitions(
+        PERSON_RULES, _event("person.alex", "not_home", "home")
+    ) == ({"presence", "home_only"}, set())
+
+
+def test_event_attribute_only_change_is_no_transition():
+    assert event_transitions(
+        PERSON_RULES, _event("person.alex", "home", "home")
+    ) == (set(), set())
+
+
+def test_event_change_within_one_side_is_no_transition():
+    # e.g. a frequently changing sensor - must not trigger any work
+    rules = {"busy": {"entity_id": "sensor.power", "states": ["0"]}}
+    assert event_transitions(rules, _event("sensor.power", "120", "135")) == (
+        set(),
+        set(),
+    )
+
+
+def test_event_entity_added_or_removed():
+    # new_state None (entity removed) counts as missing -> fail-open met
+    assert event_transitions(
+        PERSON_RULES, _event("person.alex", "not_home", None)
+    ) == ({"presence", "home_only"}, set())
+    assert event_transitions(
+        PERSON_RULES, _event("person.alex", None, "not_home")
+    ) == (set(), {"presence", "home_only"})
 
 
 # --- suppressing_labels ------------------------------------------------------

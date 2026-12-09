@@ -56,7 +56,7 @@ from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
-from .conditions import condition_entities
+from .conditions import condition_entities, event_transitions
 from .const import (
     CONF_CONDITIONAL_LABELS,
     CONF_EXCLUDE_OFF_AUTOMATIONS,
@@ -688,13 +688,20 @@ class LinkedEntitiesCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]
 
     @callback
     def _handle_condition_change(self, event: Event) -> None:
-        old_state = event.data.get("old_state")
-        new_state = event.data.get("new_state")
-        if (old_state.state if old_state else None) == (
-            new_state.state if new_state else None
-        ):
-            return  # attribute-only change
-        self.hass.async_create_task(self.async_rebuild(resumed_at=dt_util.utcnow()))
+        """Rebuild only when at least one rule actually changed sides
+        (conditions.event_transitions) - a full rebuild walks every
+        automation/script/scene, so it must not run on every state change
+        of e.g. a frequently updating sensor used as condition entity.
+        `resumed_at` only when something became met: that's the only case
+        in which entities come back into the map after being
+        unmonitored."""
+        became_met, became_unmet = event_transitions(
+            self._conditional_labels, event.data
+        )
+        if not became_met and not became_unmet:
+            return
+        resumed_at = dt_util.utcnow() if became_met else None
+        self.hass.async_create_task(self.async_rebuild(resumed_at=resumed_at))
 
     @callback
     def _handle_automation_toggle(self, event: Event) -> None:

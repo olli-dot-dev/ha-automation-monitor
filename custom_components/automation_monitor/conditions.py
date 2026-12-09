@@ -103,6 +103,28 @@ def condition_transitions(
     return became_met, became_unmet
 
 
+def event_transitions(
+    rules: Mapping[str, Mapping[str, Any]], event_data: Mapping[str, Any]
+) -> tuple[set[str], set[str]]:
+    """condition_transitions for one `state_changed` event's data
+    (`entity_id`, `old_state`/`new_state` - State objects or None, read
+    via their `.state`). Shared by both coordinators' condition-entity
+    listeners. Returns two empty sets for anything that isn't a real
+    transition of at least one rule - attribute-only changes, a switch
+    between two allowed (or two disallowed) states, a frequently
+    changing sensor wobbling within one side - so callers can return
+    early instead of doing any work (in particular, the linked-entities
+    coordinator would otherwise rebuild its whole reference map on
+    every state change of the condition entity)."""
+    old_state = event_data.get("old_state")
+    new_state = event_data.get("new_state")
+    old = getattr(old_state, "state", None)
+    new = getattr(new_state, "state", None)
+    if old == new:
+        return set(), set()
+    return condition_transitions(rules, event_data.get("entity_id"), old, new)
+
+
 def suppressing_labels(
     labels: Iterable[str],
     rules: Mapping[str, Mapping[str, Any]],

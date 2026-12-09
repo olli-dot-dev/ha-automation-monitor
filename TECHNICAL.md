@@ -283,15 +283,19 @@ plus `condition_grace_minutes`.
   `async_collect_source_entities`, suppressed referenced entities are
   folded into `ignored` in `async_build_reference_map` - same two places
   as excluded labels, so the existing "dropped from map → unflag" cleanup
-  applies unchanged. A condition-entity state change triggers
-  `async_rebuild(resumed_at=now)`; entities newly added to the map in
-  that rebuild use `max(last_changed, resumed_at)` as their
-  unavailable-since, otherwise a device that was unpowered for hours
-  would be flagged the instant someone comes home.
+  applies unchanged. A condition-entity state change triggers a
+  rebuild only if at least one rule actually changed sides
+  (`conditions.event_transitions`) - otherwise a frequently updating
+  condition sensor would rebuild the whole map on every update. If a
+  rule became met, it's `async_rebuild(resumed_at=now)`: entities newly
+  added to the map in that rebuild use `max(last_changed, resumed_at)`
+  as their unavailable-since, otherwise a device that was unpowered for
+  hours would be flagged the instant someone comes home.
 - Grace period: `coordinator.py` keeps `_condition_met_since`
   (label_id → time of the last unmet → met transition, in-memory),
   stamped only in `_handle_condition_change` via
-  `conditions.condition_transitions`. Deliberately not the condition
+  `conditions.event_transitions` (same early return as above when no
+  rule changed sides). Deliberately not the condition
   entity's `last_changed` - that also moves when switching between two
   allowed states and after every restart, which would ignore labeled
   automations (and clear their tracked failures) although the condition
@@ -301,7 +305,15 @@ plus `condition_grace_minutes`.
 - The grace period is only applied to `failed_automations` - for linked
   entities, `resumed_at` plus the regular threshold already covers it.
 - Fail-open: a missing/`unavailable`/`unknown` condition entity counts
-  as met.
+  as met. Consequence for the grace period: `off → unavailable → on`
+  starts it at `unavailable` (that's the unmet → met transition), so if
+  the sensor was gone for longer than the grace period, there is none
+  left when it comes back with `on`. Accepted - rare, and the
+  alternative (treating fail-open as "not met" for the grace period
+  only) would make the two notions of "met" diverge.
+- Options flow: labels deleted in HA since they were configured aren't
+  preselected in the "conditions" step, so the next save there drops
+  their rules.
 - Subscriptions to condition entities are set up once per config-entry
   setup; the set only changes via an options save, which reloads the
   entry anyway.

@@ -436,10 +436,20 @@ class AutomationMonitorOptionsFlow(config_entries.OptionsFlow):
         current_grace = self.config_entry.options.get(
             CONF_CONDITION_GRACE_MINUTES, DEFAULT_CONDITION_GRACE_MINUTES
         )
+        # Labels deleted in HA since they were configured are left out of
+        # the preselection, so the next save of this step drops their
+        # rule (and with it the condition-entity subscription) instead of
+        # carrying it along forever.
+        label_reg = lr.async_get(self.hass)
+        existing = [
+            label_id
+            for label_id in current_rules
+            if label_reg.async_get_label(label_id) is not None
+        ]
         schema = vol.Schema(
             {
                 vol.Optional(
-                    _CONDITIONAL_LABELS_SELECT, default=list(current_rules)
+                    _CONDITIONAL_LABELS_SELECT, default=existing
                 ): selector.LabelSelector(selector.LabelSelectorConfig(multiple=True)),
                 vol.Required(
                     CONF_CONDITION_GRACE_MINUTES, default=current_grace
