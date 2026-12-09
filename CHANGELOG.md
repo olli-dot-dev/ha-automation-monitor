@@ -2,6 +2,12 @@
 
 All notable changes to Automation Monitor are documented here.
 
+## [0.11.1] - 2026-12-09
+
+- Manifest declares the `trace` dependency (the integration reads HA's
+  stored traces); `hacs.json` drops the unsupported `iot_class` key.
+  Both found by the new HACS/hassfest CI, no behaviour change.
+
 ## [0.11.0] - 2026-12-09
 
 - New: **Conditional monitoring** (Configure → Conditional monitoring).
