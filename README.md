@@ -1,7 +1,7 @@
 # Automation Monitor
 
 <p align="center">
-  <img src="custom_components/automation_monitor/brand/logo.png" width="96" alt="Automation Monitor logo">
+  <img src="custom_components/automation_monitor/brand/icon.png" width="96" alt="Automation Monitor logo">
 </p>
 
 [![hacs_badge](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://github.com/hacs/integration)

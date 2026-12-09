@@ -2,6 +2,12 @@
 
 All notable changes to Automation Monitor are documented here.
 
+## [0.11.2] - 2026-12-09
+
+- Brand folder only ships `icon.png`/`icon@2x.png`: the dark and logo
+  variants were identical copies, which hassfest flags (HA falls back
+  to the icon anyway, so nothing looks different).
+
 ## [0.11.1] - 2026-12-09
 
 - Manifest declares the `trace` dependency (the integration reads HA's
