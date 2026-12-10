@@ -79,27 +79,27 @@ Repairs issues (see Repairs issues below) differ from HA's static ones.
 ## Requirements
 
 - Home Assistant 2024.1 or newer
-- [HACS](https://hacs.xyz/) installed (for the HACS installation method below;
-  not required for a manual install)
+- For installing via the Marketplace: Home Assistant 2026.11 or newer (built in),
+  or [HACS](https://hacs.xyz/) on older versions; not required for a manual install
 
 ## Installation
 
-Not yet published to the default HACS store - install via a custom
-repository for now.
+### Marketplace (Home Assistant 2026.11 and newer)
 
-### One-click (recommended)
+Since 2026.11, HACS is built into Home Assistant as the **Marketplace**.
 
-[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=olli-dot-dev&repository=ha-automation-monitor&category=integration)
+[![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=olli-dot-dev&repository=ha-automation-monitor&category=integration)
 
-Click the badge above to add this repository to HACS directly - it handles adding the custom repository and finding the integration for you. Then click **Download** and restart Home Assistant.
+Click the badge above, or add the repository by hand:
 
-### Via HACS (custom repository, manual)
+1. Go to **Settings → Marketplace**
+2. Choose **Add from link** and paste `https://github.com/olli-dot-dev/ha-automation-monitor`
+3. Open **Automation Monitor** and click **Install**
 
-1. Open HACS in your Home Assistant sidebar
-2. Go to **⋮ → Custom repositories**
-3. Add `https://github.com/olli-dot-dev/ha-automation-monitor` with category **Integration**
-4. Find **Automation Monitor** in the HACS integration list and click **Download**
-5. Restart Home Assistant
+If Home Assistant asks for a restart under **Settings → System → Repairs**, restart once.
+
+On Home Assistant before 2026.11 with HACS: **HACS → ⋮ → Custom repositories**, add the
+link above with category **Integration**, download, restart.
 
 ### Manual
 
