@@ -2,6 +2,21 @@
 
 All notable changes to Automation Monitor are documented here.
 
+## [0.11.3] - 2026-12-14
+
+- Compatibility with Home Assistant 2027.1: HA now stores traces in one
+  bucket per outcome and dropped the `runs` attribute the integration
+  read (home-assistant/core#179608). The latest run is now taken from
+  `all_traces()` (skipping not-triggered traces), which works on current
+  and upcoming HA versions. Without this, `sensor.failed_automations`
+  would stop updating on 2027.1 and log a warning for every automation
+  run. Pointed out in the HACS default-repository review.
+
+  Verified against a live HA 2026.10.1 instance (2026-12-14): loads
+  without errors, a `stop: error: true` run is still flagged and a
+  failed `condition:` action still isn't. The 2027.1 layout is covered
+  by unit tests mirroring the upstream change.
+
 ## [0.11.2] - 2026-12-09
 
 - Brand folder only ships `icon.png`/`icon@2x.png`: the dark and logo

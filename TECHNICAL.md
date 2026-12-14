@@ -130,8 +130,13 @@ internal details worth knowing if this breaks on a future HA version:
   automation's stable config `id:`, resolved from `entity_id` via the
   entity registry. Renaming an automation's entity_id in the UI doesn't
   change this.
-- Each bucket's `.runs` is an insertion-ordered, size-limited dict; the
-  last item is the current run.
+- The per-automation storage has changed shape across HA versions: a
+  plain insertion-ordered dict (older HA), `TraceBuckets` with
+  `.runs`/`.not_triggered` (2026.x), and `TraceBuckets` with one bucket
+  per outcome and no `.runs` (2027.1+, home-assistant/core#179608).
+  `trace_storage.latest_run_trace()` handles all three: it walks
+  `all_traces()` (runs oldest-first, then not-triggered traces) or the
+  plain dict, and takes the last trace without `not_triggered`.
 
 Fallback if trace access turns out too unstable: reduced scope via
 `system_log_event`, filtered on `logger: homeassistant.components.automation`

@@ -39,6 +39,7 @@ from .const import (
     SCOPE_FAILED_AUTOMATIONS,
 )
 from .labels import entity_has_excluded_label, entity_suppressed_by_conditions
+from .trace_storage import latest_run_trace
 from .trigger_fingerprint import trigger_fingerprint
 
 _LOGGER = logging.getLogger(__name__)
@@ -520,9 +521,15 @@ class AutomationMonitorCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any
           config "id:", stable across renames), NOT its entity_id's
           object_id. Must resolve entity_id -> unique_id via the entity
           registry first.
-        - Each bucket's `.runs` is an insertion-ordered, size-limited
-          dict of run_id -> trace; the most recently added entry is the
-          current run.
+        - The storage per automation has changed across HA versions:
+          a plain insertion-ordered dict run_id -> trace (before
+          TraceBuckets), TraceBuckets with `.runs`/`.not_triggered`
+          (2026.x), and TraceBuckets with one bucket per outcome
+          (2027.1+, home-assistant/core#179608, no `.runs` anymore).
+          TraceBuckets.all_traces() yields actual runs oldest-first
+          (2027.1+ sorts them by start time), then not-triggered
+          traces - so the current run is the last trace without
+          `not_triggered`. See trace_storage.latest_run_trace.
         - The *extended* dict (not the short one) is needed: telling a
           failed condition action apart from a real abort requires the
           per-step "error" field, which only the extended dict exposes
@@ -536,11 +543,10 @@ class AutomationMonitorCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any
                 return None
             trace_key = f"automation.{registry_entry.unique_id}"
 
-            buckets = self.hass.data.get(DATA_TRACE, {}).get(trace_key)
-            if buckets is None or not buckets.runs:
+            stored = self.hass.data.get(DATA_TRACE, {}).get(trace_key)
+            last_trace = latest_run_trace(stored)
+            if last_trace is None:
                 return None
-
-            last_trace = next(reversed(buckets.runs.values()))
             return last_trace.as_extended_dict()
         except Exception:  # noqa: BLE001 - deliberately broad, see docstring
             _LOGGER.warning(
