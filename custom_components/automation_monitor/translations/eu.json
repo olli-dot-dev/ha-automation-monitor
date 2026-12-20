@@ -1,0 +1,96 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Automation Monitor",
+        "description": "Huts egin duten automatizazio-exekuzioak detektatzen ditu eta sentsore gisa erakusten ditu. Ez da konfiguraziorik behar."
+      }
+    },
+    "abort": {
+      "already_configured": "Automation Monitor dagoeneko konfiguratuta dago."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "menu_options": {
+          "general": "Ezarpen orokorrak",
+          "entities": "Entitateak",
+          "automations": "Automatizazioak",
+          "conditions": "Baldintzapeko monitorizazioa"
+        }
+      },
+      "general": {
+        "title": "Automation Monitor-en aukerak",
+        "description": "Automatizazio edo script batek aipatzen duen entitate batek zenbat denbora eman behar duen etengabe erabilgarri egon gabe markatu aurretik; zein etiketak baztertzen dituzten erabat monitorizaziotik etiketa hori daramaten automatizazioak/entitateak/gailuak (bi sentsoreetan aldi berean; entitateei edo automatizazioei soilik dagozkien ezarpenetarako, erabili \"Entitateak\"/\"Automatizazioak\" menu-elementuak); sentsore bakoitzerako arazo bat ireki behar den Konponketak atalean (Ezarpenak -> Konponketak, administratzaileentzat soilik); automatizazio batek zenbat hutsegite jarraitu behar dituen markatu aurretik; eta inoiz hutsegitetzat hartu behar ez diren errore-mezuak (adib. baztertu nahi duzun tarteka gertatzen den errore jakin bat, automatizazio osoa baztertu gabe).",
+        "data": {
+          "unavailable_threshold_minutes": "Erabilgarri ez egotearen atalasea (minutuak)",
+          "excluded_labels": "Baztertutako etiketak (automatizazioak/entitateak/gailuak, bi sentsoreak aldi berean)",
+          "notify_failed_automations": "Ireki arazo bat Konponketak atalean huts egindako automatizazioetarako",
+          "notify_linked_entities_unavailable": "Ireki arazo bat Konponketak atalean erabilgarri ez dauden entitate lotuetarako",
+          "failure_streak_threshold": "Elkarren segidako hutsegiteen atalasea (markatu aurretiko elkarren segidako hutsegiteak)",
+          "ignored_error_texts": "Kontuan hartzen ez diren errore-testuak (horietakoren bat duen hutsegitea ez da inoiz markatzen; idatzi zure testua)"
+        }
+      },
+      "entities": {
+        "title": "Entitateak",
+        "description": "Entitate mailako ezarpenak: zein entitate baztertu erabat \"Erabilgarri ez dauden entitate lotuak\" sentsoretik, eta zein entitatek behar duten beren elkarren segidako hutsegiteen atalasea (Ezarpen orokorretako balio lehenetsi globalaren ordez) \"Huts egindako automatizazioak\" sentsorerako. Atalase-balioak hurrengo pantailan sartzen dira.",
+        "data": {
+          "ignored_entities": "Kontuan hartzen ez diren entitateak (\"Erabilgarri ez dauden entitate lotuak\" sentsoreari soilik eragiten dio; ez dira inoiz markatzen)",
+          "streak_override_entities": "Elkarren segidako hutsegiteen atalase propioa duten entitateak"
+        }
+      },
+      "streak_overrides": {
+        "title": "Elkarren segidako hutsegiteen atalase propioa",
+        "description": "Aurreko pantailan aukeratutako entitateak soilik agertzen dira behean; hemen ez da beste ezer aldatzen. Entitate bakoitzaren elkarren segidako hutsegiteen atalase propioa: entitate hori erabiltzen duen automatizazio batek zenbat elkarren segidako hutsegite behar dituen markatu aurretik."
+      },
+      "automations": {
+        "title": "Automatizazioak",
+        "description": "Automatizazio mailako ezarpenak: entitate lotuen erreferentzia-mapa sortzean une honetan desaktibatuta dauden automatizazioak saltatu behar diren ala ez, eta zein automatizazio baztertu behar diren sentsore bakar batetik, bietatik baztertu beharrean (Ezarpen orokorretako etiketa batek bietatik baztertzen du beti). Bazterketa-balioak hurrengo pantailan sartzen dira.",
+        "data": {
+          "exclude_off_automations": "Saltatu desaktibatuta dauden automatizazioak",
+          "excluded_automations_entities": "Sentsore bakoitzeko bazterketa propioa duten automatizazioak"
+        }
+      },
+      "automation_exclusions": {
+        "title": "Automatizazioen bazterketa",
+        "description": "Aurreko pantailan aukeratutako automatizazioak soilik agertzen dira behean; hemen ez da beste ezer aldatzen. Bakoitzerako: zein sentsoretatik baztertu behar den."
+      },
+      "conditions": {
+        "title": "Baldintzapeko monitorizazioa",
+        "description": "Etiketa hauek dituzten automatizazioak/entitateak/gailuak sentsore batek egoera zehatz bat duen bitartean soilik monitorizatzen dira; adib. \"presentziaren araberakoa\" etiketa, etxetik irtetean itzaltzen diren entxufe adimendunen atzean dauden gailuak erabiltzen dituzten automatizazioetan, \"etxea okupatuta\" piztuta dagoen bitartean soilik egiaztatuta. Baldintza betetzen ez den bitartean, etiketa daraman guztia baztertutako etiketa bat bezala tratatzen da (bi sentsoreak), eta haren automatizazioetarako dagoeneko erregistratutako hutsegiteak ezabatu egiten dira. Etiketa bakoitzaren sentsorea eta egoera(k) hurrengo pantailan sartzen dira.",
+        "data": {
+          "conditional_labels_select": "Baldintzapeko etiketak",
+          "condition_grace_minutes": "Baldintza berriro betetzen denetik igaro beharreko denbora (minutuak, huts egindako automatizazioetarako soilik)"
+        }
+      },
+      "condition_rules": {
+        "title": "Baldintzak",
+        "description": "Aurreko pantailan aukeratutako etiketa bakoitzerako: sentsorea eta zein egoeratan monitorizatzen den. Erabili egoera gordina, ez bistaratutakoa (adib. `on`/`off`, `home`/`not_home`); hainbat egoera, komaz bereizita. Sentsorea erabilgarri ez badago edo falta bada, monitorizazioak aktibo jarraitzen du."
+      }
+    },
+    "error": {
+      "missing_states": "Sartu gutxienez egoera bat etiketa bakoitzerako."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "failed_automations": {
+        "name": "Huts egindako automatizazioak"
+      },
+      "linked_entities_unavailable": {
+        "name": "Erabilgarri ez dauden entitate lotuak"
+      }
+    }
+  },
+  "issues": {
+    "failed_automation": {
+      "title": "Automatizazioak huts egin du: {name}",
+      "description": "{editor_link} automatizazioak huts egin du `{error_step}` urratsean ({last_error_time}).\n\n**Errorea:** {error_message}"
+    },
+    "linked_entity_unavailable": {
+      "title": "{name} ez dago erabilgarri",
+      "description": "{entity_link} (`{entity_id}`) entitatea ez dago erabilgarri. Noiztik: {unavailable_since}.\n\n**Erabiltzen dutenak:** {used_by}"
+    }
+  }
+}
