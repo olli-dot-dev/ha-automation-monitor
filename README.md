@@ -90,16 +90,17 @@ Since 2026.11, HACS is built into Home Assistant as the **Marketplace**.
 
 [![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=olli-dot-dev&repository=ha-automation-monitor&category=integration)
 
-Click the badge above, or add the repository by hand:
+Automation Monitor is listed in the Marketplace, no custom repository needed.
+Click the badge above, or find it by hand:
 
 1. Go to **Settings → Marketplace**
-2. Choose **Add from link** and paste `https://github.com/olli-dot-dev/ha-automation-monitor`
-3. Open **Automation Monitor** and click **Install**
+2. Search for **Automation Monitor**
+3. Open it and click **Install**
 
 If Home Assistant asks for a restart under **Settings → System → Repairs**, restart once.
 
-On Home Assistant before 2026.11 with HACS: **HACS → ⋮ → Custom repositories**, add the
-link above with category **Integration**, download, restart.
+On Home Assistant before 2026.11 with HACS: open **HACS**, search for
+**Automation Monitor**, download, restart.
 
 ### Manual
 

@@ -1,6 +1,9 @@
 {
   "domain": "automation_monitor",
   "name": "Automation Monitor",
+  "categories": [
+    "computers_network.monitoring"
+  ],
   "codeowners": [
     "@olli-dot-dev"
   ],

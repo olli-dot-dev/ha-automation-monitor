@@ -5,6 +5,9 @@ All notable changes to Automation Monitor are documented here.
 ## [Unreleased]
 
 - Added Basque (`eu`) translation, contributed by @jokinzengotita (#8).
+- Manifest declares a category (`computers_network.monitoring`), so the
+  integration can be found by category in the Marketplace. Resolves the
+  HACS validation warning, no behaviour change.
 
 ## [0.11.3] - 2026-12-14
 
