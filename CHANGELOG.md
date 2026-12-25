@@ -2,7 +2,7 @@
 
 All notable changes to Automation Monitor are documented here.
 
-## [Unreleased]
+## [0.11.4] - 2026-12-25
 
 - Added Basque (`eu`) translation, contributed by @jokinzengotita (#8).
 - Manifest declares a category (`computers_network.monitoring`), so the
