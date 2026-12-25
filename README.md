@@ -406,8 +406,8 @@ other way around. No configuration, same as HA's own built-in
 
 ## Language
 
-English, German, French and Spanish (`en`/`de`/`fr`/`es`) so far - German
-was added first, requested by a German-speaking user who found the
+English, German, French, Spanish and Basque (`en`/`de`/`fr`/`es`/`eu`) so
+far - German was added first, requested by a German-speaking user who found the
 (English-only, at the time) notifications hard to follow. Automatically
 follows HA's own system language (Settings → System → General →
 Language, `hass.config.language`) - nothing to configure. Falls back to

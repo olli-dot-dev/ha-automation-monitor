@@ -2,6 +2,10 @@
 
 All notable changes to Automation Monitor are documented here.
 
+## [Unreleased]
+
+- Added Basque (`eu`) translation, contributed by @jokinzengotita (#8).
+
 ## [0.11.3] - 2026-12-14
 
 - Compatibility with Home Assistant 2027.1: HA now stores traces in one
