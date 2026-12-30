@@ -321,6 +321,22 @@ Details:
 - Changing a label on an automation/entity/device takes effect on the
   next run (failed automations) or the next rebuild of the reference map
   (linked entities, see Actions) - same as excluded labels.
+- **Seeing what's paused**: both sensors have a `paused_labels`
+  attribute - the names of the conditional labels that aren't monitored
+  right now (empty list when everything is checked). For
+  `sensor.failed_automations` this includes labels still inside the
+  grace period, and it updates by itself the moment the grace period
+  ends. Handy to tell "0 failures" apart from "0 failures, but part of
+  the house isn't being checked", e.g. in a Markdown card:
+
+  ```jinja
+  {% set paused = state_attr('sensor.failed_automations', 'paused_labels') %}
+  {% if paused %}Paused: {{ paused | join(', ') }}{% endif %}
+  ```
+- **Logbook**: a failure or unavailable entity dropped because its
+  monitoring got paused is logged as "no longer monitored for now
+  (conditional monitoring paused)", not as "recovered"/"became available
+  again" - nothing was actually fixed (see Logbook).
 
 ## Repairs issues
 
@@ -399,6 +415,14 @@ already-open issue, so it reads as real history rather than noise:
 - `sensor.linked_entities_unavailable`: "**\<name\>** became unavailable
   (referenced by an automation/script/scene)" / "**\<name\>** became
   available again"
+
+If an entry goes away only because conditional monitoring paused it (see
+Configuration → Conditional monitoring), the entry reads "no longer
+monitored for now (conditional monitoring paused)" instead, and the
+underlying `automation_monitor_failure_resolved`/
+`automation_monitor_linked_entity_available` event carries
+`reason: monitoring_paused` (otherwise `reason: resolved`) - so your own
+automations listening for those events can tell the two apart.
 
 On by default and independent of the Repairs-issue toggles above (General
 settings) - you can have Activity history without Repairs pop-ups, or the

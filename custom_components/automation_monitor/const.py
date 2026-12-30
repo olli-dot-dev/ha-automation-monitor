@@ -192,6 +192,14 @@ EVENT_FAILURE_RESOLVED = "automation_monitor_failure_resolved"
 EVENT_LINKED_ENTITY_UNAVAILABLE = "automation_monitor_linked_entity_unavailable"
 EVENT_LINKED_ENTITY_AVAILABLE = "automation_monitor_linked_entity_available"
 
+# `reason` in the data of EVENT_FAILURE_RESOLVED/EVENT_LINKED_ENTITY_AVAILABLE:
+# actually fixed, or only dropped because a conditional label's condition
+# became unmet (CONF_CONDITIONAL_LABELS) - nothing was fixed then, so the
+# Logbook must not claim "recovered".
+ATTR_REASON = "reason"
+REASON_RESOLVED = "resolved"
+REASON_MONITORING_PAUSED = "monitoring_paused"
+
 # How often to rebuild the automation/script -> referenced-entity map as a
 # safety net, since there is no HA event for "a script's content changed"
 # (confirmed absent from the installed HA source - automation has

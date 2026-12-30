@@ -52,8 +52,14 @@ class FailedAutomationsSensor(CoordinatorEntity[AutomationMonitorCoordinator], S
         return len(self.coordinator.data)
 
     @property
-    def extra_state_attributes(self) -> dict[str, list[dict]]:
-        return {"automations": list(self.coordinator.data.values())}
+    def extra_state_attributes(self) -> dict[str, list]:
+        # `paused_labels`: conditional labels (Configure -> Conditional
+        # monitoring) whose automations aren't checked right now - lets
+        # a card tell "0 failures" apart from "0 failures, partly paused".
+        return {
+            "automations": list(self.coordinator.data.values()),
+            "paused_labels": self.coordinator.paused_labels,
+        }
 
 
 class LinkedEntitiesUnavailableSensor(
@@ -80,5 +86,9 @@ class LinkedEntitiesUnavailableSensor(
         return len(self.coordinator.data)
 
     @property
-    def extra_state_attributes(self) -> dict[str, list[dict]]:
-        return {"entities": list(self.coordinator.data.values())}
+    def extra_state_attributes(self) -> dict[str, list]:
+        # See FailedAutomationsSensor.extra_state_attributes.
+        return {
+            "entities": list(self.coordinator.data.values()),
+            "paused_labels": self.coordinator.paused_labels,
+        }

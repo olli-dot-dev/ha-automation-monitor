@@ -78,6 +78,7 @@ from .labels import (
     condition_states,
     entity_has_excluded_label,
     entity_suppressed_by_conditions,
+    paused_label_names,
 )
 from .linked_entities import (
     UNAVAILABLE_LIKE_STATES,
@@ -491,6 +492,19 @@ class LinkedEntitiesCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]
         # updates) fire for a plain state change.
         self._automation_toggle_unsub: CALLBACK_TYPE | None = None
         self._unsubs: list[CALLBACK_TYPE] = []
+        # Entities most recently dropped from `.data` because monitoring
+        # of them (or of every source referencing them) got paused by a
+        # conditional label, not because they came back - see
+        # AutomationMonitorCoordinator.paused_keys, same purpose.
+        self.paused_ids: set[str] = set()
+
+    @property
+    def paused_labels(self) -> list[str]:
+        """Names of the conditional labels currently not monitored -
+        the sensor's `paused_labels` attribute. No grace period here (see
+        CONF_CONDITION_GRACE_MINUTES): the unavailable threshold, counted
+        from the resume, already plays that role for this sensor."""
+        return paused_label_names(self.hass, self._conditional_labels)
 
     @property
     def _threshold_minutes(self) -> int:
@@ -578,7 +592,12 @@ class LinkedEntitiesCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]
             cancel()
         self._pending_timers.clear()
 
-    async def async_rebuild(self, resumed_at: datetime | None = None) -> None:
+    async def async_rebuild(
+        self,
+        resumed_at: datetime | None = None,
+        *,
+        condition_changed: bool = False,
+    ) -> None:
         """Rebuild the reference map, resubscribe to state changes for the
         new tracked set, and reconcile currently-tracked/flagged entities
         against what changed.
@@ -589,7 +608,13 @@ class LinkedEntitiesCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]
         threshold counted from that moment, not from its last_changed -
         a HomePod behind an outlet that was off for hours while nobody
         was home is "unavailable since hours ago", but it only just got
-        its power back and needs the normal threshold to boot."""
+        its power back and needs the normal threshold to boot.
+
+        `condition_changed` is set for every rebuild caused by a
+        condition transition (either direction): listeners are then
+        always notified, so the sensor's `paused_labels` follows the
+        condition, and a flagged entity dropped by it is recorded in
+        paused_ids (paused, not recovered)."""
         exclude_off_automations = self._exclude_off_automations
         new_map = async_build_reference_map(
             self.hass,
@@ -620,12 +645,14 @@ class LinkedEntitiesCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]
 
         # Dropped from the map (their automation/script was deleted or no
         # longer references them): stop tracking, unflag if flagged.
-        changed = False
+        changed = condition_changed
         for entity_id in old_tracked - new_tracked:
             self._cancel_timer(entity_id)
             if entity_id in self.data:
                 del self.data[entity_id]
                 changed = True
+                if condition_changed:
+                    self.paused_ids.add(entity_id)
 
         # Still in the map: refresh referenced_by in place if flagged (a
         # second automation may now also reference it, or vice versa).
@@ -701,7 +728,9 @@ class LinkedEntitiesCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]
         if not became_met and not became_unmet:
             return
         resumed_at = dt_util.utcnow() if became_met else None
-        self.hass.async_create_task(self.async_rebuild(resumed_at=resumed_at))
+        self.hass.async_create_task(
+            self.async_rebuild(resumed_at=resumed_at, condition_changed=True)
+        )
 
     @callback
     def _handle_automation_toggle(self, event: Event) -> None:

@@ -166,3 +166,51 @@ def condition_entities(rules: Mapping[str, Mapping[str, Any]]) -> list[str]:
             if isinstance(rule, Mapping) and rule.get(RULE_ENTITY_ID)
         }
     )
+
+
+def paused_labels(
+    rules: Mapping[str, Mapping[str, Any]],
+    states: Mapping[str, str | None],
+    now: datetime,
+    grace_minutes: float = 0,
+    met_since: Mapping[str, datetime] | None = None,
+) -> list[str]:
+    """Every configured conditional label whose condition is currently
+    not met, or still inside its grace period - i.e. the labels
+    monitoring is paused for right now, sorted. Exposed as the sensors'
+    `paused_labels` attribute, so "0 failures" can be told apart from
+    "0 failures because part of the house isn't being checked".
+    Contributed by @faraww."""
+    return sorted(
+        suppressing_labels(rules, rules, states, now, grace_minutes, met_since)
+    )
+
+
+def grace_ends_at(
+    rules: Mapping[str, Mapping[str, Any]],
+    states: Mapping[str, str | None],
+    now: datetime,
+    grace_minutes: float = 0,
+    met_since: Mapping[str, datetime] | None = None,
+) -> datetime | None:
+    """Earliest future moment at which a label currently held back only
+    by its grace period counts as met again - None if there is none.
+    Lets the caller schedule exactly one refresh for when monitoring
+    resumes, since no state change marks that moment. Based on the
+    observed unmet -> met transition (`met_since`), same as
+    in_grace_period - never on the condition entity's last_changed."""
+    if not grace_minutes or not met_since:
+        return None
+    grace = timedelta(minutes=grace_minutes)
+    ends: list[datetime] = []
+    for label, since in met_since.items():
+        rule = rules.get(label)
+        if not isinstance(rule, Mapping):
+            continue
+        state = states.get(rule.get(RULE_ENTITY_ID))
+        if not condition_met(state, parse_states(rule.get(RULE_STATES))):
+            continue  # unmet: paused until a state change, not a timer
+        end = since + grace
+        if end > now:
+            ends.append(end)
+    return min(ends, default=None)

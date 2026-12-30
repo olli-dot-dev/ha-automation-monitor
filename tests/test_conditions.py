@@ -235,3 +235,54 @@ def test_condition_entities_distinct_and_sorted():
     rules["also_presence"] = {"entity_id": "binary_sensor.home", "states": ["on"]}
     rules["broken"] = {"entity_id": None, "states": ["on"]}
     assert condition_entities(rules) == ["binary_sensor.home", "sun.sun"]
+
+
+# --- paused_labels / grace_ends_at -------------------------------------------
+
+paused_labels = _conditions.paused_labels
+grace_ends_at = _conditions.grace_ends_at
+
+
+def test_paused_labels_lists_unmet_and_grace_labels_sorted():
+    states = {"binary_sensor.home": "off", "sun.sun": "above_horizon"}
+    met_since = {"daytime": NOW - timedelta(minutes=1)}
+    assert paused_labels(RULES, states, NOW) == ["presence"]
+    assert paused_labels(RULES, states, NOW, 5, met_since) == [
+        "daytime",
+        "presence",
+    ]
+
+
+def test_paused_labels_empty_when_all_met_or_fail_open():
+    states = {"binary_sensor.home": "on", "sun.sun": "above_horizon"}
+    assert paused_labels(RULES, states, NOW) == []
+    assert paused_labels(RULES, {}, NOW) == []
+    assert paused_labels({}, {}, NOW) == []
+
+
+def test_paused_labels_no_grace_without_observed_transition():
+    states = {"binary_sensor.home": "on", "sun.sun": "above_horizon"}
+    assert paused_labels(RULES, states, NOW, 5, {}) == []
+
+
+def test_grace_ends_at_earliest_pending_grace():
+    states = {"binary_sensor.home": "on", "sun.sun": "above_horizon"}
+    met_since = {
+        "presence": NOW - timedelta(minutes=1),
+        "daytime": NOW - timedelta(minutes=3),
+    }
+    assert grace_ends_at(RULES, states, NOW, 5, met_since) == NOW + timedelta(
+        minutes=2
+    )
+
+
+def test_grace_ends_at_none_without_pending_grace():
+    states = {"binary_sensor.home": "off", "sun.sun": "above_horizon"}
+    met_since = {
+        "presence": NOW - timedelta(minutes=1),  # unmet again
+        "daytime": LONG_AGO,  # grace long over
+        "deleted_label": NOW,  # no rule anymore
+    }
+    assert grace_ends_at(RULES, states, NOW, 5, met_since) is None
+    assert grace_ends_at(RULES, states, NOW, 0, met_since) is None
+    assert grace_ends_at(RULES, states, NOW, 5, None) is None

@@ -30,12 +30,18 @@ from homeassistant.const import ATTR_ENTITY_ID, ATTR_NAME
 from homeassistant.core import HomeAssistant, callback
 
 from .const import (
+    ATTR_REASON,
     DOMAIN,
     EVENT_FAILURE_DETECTED,
     EVENT_FAILURE_RESOLVED,
     EVENT_LINKED_ENTITY_AVAILABLE,
     EVENT_LINKED_ENTITY_UNAVAILABLE,
+    REASON_MONITORING_PAUSED,
 )
+
+# Entry dropped because a conditional label paused its monitoring, not
+# because it was fixed (see ATTR_REASON in const.py).
+_PAUSED_MESSAGE = "no longer monitored for now (conditional monitoring paused)"
 
 
 @callback
@@ -61,7 +67,11 @@ def async_describe_events(
         data = event.data
         return {
             LOGBOOK_ENTRY_NAME: data.get(ATTR_NAME),
-            LOGBOOK_ENTRY_MESSAGE: "recovered",
+            LOGBOOK_ENTRY_MESSAGE: (
+                _PAUSED_MESSAGE
+                if data.get(ATTR_REASON) == REASON_MONITORING_PAUSED
+                else "recovered"
+            ),
             LOGBOOK_ENTRY_ENTITY_ID: data.get(ATTR_ENTITY_ID),
         }
 
@@ -85,7 +95,11 @@ def async_describe_events(
         data = event.data
         return {
             LOGBOOK_ENTRY_NAME: data.get(ATTR_NAME),
-            LOGBOOK_ENTRY_MESSAGE: "became available again",
+            LOGBOOK_ENTRY_MESSAGE: (
+                _PAUSED_MESSAGE
+                if data.get(ATTR_REASON) == REASON_MONITORING_PAUSED
+                else "became available again"
+            ),
             LOGBOOK_ENTRY_ENTITY_ID: data.get(ATTR_ENTITY_ID),
         }
 

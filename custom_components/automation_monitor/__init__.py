@@ -16,6 +16,7 @@ from homeassistant.helpers import issue_registry as ir
 
 from .const import (
     ATTR_ENTITY_ID,
+    ATTR_REASON,
     CONF_NOTIFY_FAILED_AUTOMATIONS,
     CONF_NOTIFY_LINKED_ENTITIES_UNAVAILABLE,
     DEFAULT_NOTIFY,
@@ -27,6 +28,8 @@ from .const import (
     ISSUE_PREFIX_FAILED_AUTOMATION,
     ISSUE_PREFIX_LINKED_ENTITY_UNAVAILABLE,
     PLATFORMS,
+    REASON_MONITORING_PAUSED,
+    REASON_RESOLVED,
     SERVICE_REBUILD_LINKED_ENTITIES,
     SERVICE_RESET,
 )
@@ -35,6 +38,14 @@ from .issues import failed_automation_placeholders, linked_entity_placeholders
 from .linked_entities_coordinator import LinkedEntitiesCoordinator
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def _resolve_reason(paused: bool) -> str:
+    """`reason` of a resolved/available event: whether the entry went
+    away because it was actually fixed, or only because a conditional
+    label paused its monitoring (see paused_keys/paused_ids on the
+    coordinators) - the Logbook text depends on it (see logbook.py)."""
+    return REASON_MONITORING_PAUSED if paused else REASON_RESOLVED
 
 RESET_SERVICE_SCHEMA = vol.Schema({
     vol.Optional(ATTR_ENTITY_ID): cv.entity_id,
@@ -162,6 +173,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             key: info["entity_id"] for key, info in failures_coordinator.data.items()
         }
         for key in set(current_snapshot) - set(_last_failed_snapshot):
+            failures_coordinator.paused_keys.discard(key)
             info = failures_coordinator.data[key]
             hass.bus.async_fire(
                 EVENT_FAILURE_DETECTED,
@@ -180,8 +192,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 {
                     ATTR_ENTITY_ID: entity_id,
                     ATTR_NAME: state.name if state else entity_id,
+                    ATTR_REASON: _resolve_reason(
+                        key in failures_coordinator.paused_keys
+                    ),
                 },
             )
+            failures_coordinator.paused_keys.discard(key)
         _last_failed_snapshot = current_snapshot
 
     @callback
@@ -189,6 +205,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         nonlocal _last_unavailable_ids
         current_ids = set(linked_entities_coordinator.data)
         for entity_id in current_ids - _last_unavailable_ids:
+            linked_entities_coordinator.paused_ids.discard(entity_id)
             info = linked_entities_coordinator.data[entity_id]
             hass.bus.async_fire(
                 EVENT_LINKED_ENTITY_UNAVAILABLE,
@@ -201,8 +218,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 {
                     ATTR_ENTITY_ID: entity_id,
                     ATTR_NAME: state.name if state else entity_id,
+                    ATTR_REASON: _resolve_reason(
+                        entity_id in linked_entities_coordinator.paused_ids
+                    ),
                 },
             )
+            linked_entities_coordinator.paused_ids.discard(entity_id)
         _last_unavailable_ids = current_ids
 
     entry.async_on_unload(

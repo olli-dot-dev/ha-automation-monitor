@@ -2,6 +2,35 @@
 
 All notable changes to Automation Monitor are documented here.
 
+## [0.12.0] - 2026-12-30
+
+- New `paused_labels` attribute on both sensors: the names of the
+  conditional labels that aren't monitored right now (condition not
+  met, or - for `sensor.failed_automations` - still inside the grace
+  period). Updates on every condition change and by itself when a grace
+  period ends. See README → Configuration → Conditional monitoring.
+- Fixed: a failure or unavailable entity cleared because conditional
+  monitoring paused it was written to the Logbook as "recovered" /
+  "became available again", although nothing was fixed. It now reads
+  "no longer monitored for now (conditional monitoring paused)", and the
+  `automation_monitor_failure_resolved` /
+  `automation_monitor_linked_entity_available` events carry a new
+  `reason` field (`resolved` or `monitoring_paused`).
+
+  Both contributed by **@faraww** (from their fork, ported to the
+  current conditional-monitoring code).
+
+  Verified against a live HA 2026.12.3 instance (2026-12-30), with an
+  `input_boolean` as condition entity, 1-minute grace period and
+  threshold: switching the condition off clears a tracked failure and a
+  flagged linked entity, both logged as "no longer monitored for now",
+  and both sensors list the label in `paused_labels`; after switching
+  back on, `sensor.failed_automations` keeps listing it until the grace
+  period ends and then drops it by itself, while the linked-entities
+  sensor drops it at once and re-flags the still-unavailable entity one
+  threshold later; a reset afterwards is still logged as "recovered".
+  The full pytest suite (98 tests) passes.
+
 ## [0.11.4] - 2026-12-25
 
 - Added Basque (`eu`) translation, contributed by @jokinzengotita (#8).

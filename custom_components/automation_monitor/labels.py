@@ -21,9 +21,10 @@ from typing import Any, Mapping
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import label_registry as lr
 from homeassistant.util import dt as dt_util
 
-from .conditions import condition_entities, suppressing_labels
+from .conditions import condition_entities, paused_labels, suppressing_labels
 
 
 def entity_has_excluded_label(
@@ -107,3 +108,30 @@ def entity_suppressed_by_conditions(
             met_since,
         )
     )
+
+
+def paused_label_names(
+    hass: HomeAssistant,
+    rules: Mapping[str, Mapping[str, Any]],
+    *,
+    grace_minutes: float = 0,
+    met_since: Mapping[str, datetime] | None = None,
+) -> list[str]:
+    """Display names of the conditional labels monitoring is currently
+    paused for (see conditions.paused_labels) - the sensors'
+    `paused_labels` attribute. Falls back to the label_id for a label
+    that was deleted from HA but is still in the options."""
+    if not rules:
+        return []
+    label_reg = lr.async_get(hass)
+    names = []
+    for label_id in paused_labels(
+        rules,
+        condition_states(hass, rules),
+        dt_util.utcnow(),
+        grace_minutes,
+        met_since,
+    ):
+        label = label_reg.async_get_label(label_id)
+        names.append(label.name if label else label_id)
+    return names
