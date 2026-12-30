@@ -4,9 +4,9 @@
   <img src="custom_components/automation_monitor/brand/icon.png" width="96" alt="Automation Monitor logo">
 </p>
 
-[![hacs_badge](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://github.com/hacs/integration)
+[![hacs_badge](https://img.shields.io/badge/HACS-Default-41BDF5.svg)](https://github.com/hacs/integration)
 [![GitHub release](https://img.shields.io/github/v/release/olli-dot-dev/ha-automation-monitor)](https://github.com/olli-dot-dev/ha-automation-monitor/releases)
-![Maintenance](https://img.shields.io/maintenance/yes/2026.svg)
+![Maintenance](https://img.shields.io/maintenance/yes/2027.svg)
 
 A lightweight Home Assistant custom integration (HACS) with two structured
 sensors: one detects failed automation runs from trace data, the other
@@ -138,6 +138,9 @@ manually day to day:
 - **`sensor.linked_entities_unavailable`** reflects entities referenced by
   your automations/scripts/scenes that have been unreachable past the
   configured threshold, in its `entities` attribute
+- With **conditional monitoring** set up, both sensors also list the
+  labels that are paused right now in their `paused_labels` attribute
+  (see Configuration → Conditional monitoring)
 - Call `automation_monitor.reset` to clear a stuck failure entry (or
   entries) without waiting for a restart or a successful re-run (see
   Actions)
@@ -363,7 +366,8 @@ separate, individually-dismissible rows:
   stays the same, so it's the same row, not a new one piling up), and
   automatically deleted once it resolves: a successful run, the entity
   becoming available again, or the `reset` action clearing it (see
-  Actions).
+  Actions). Also deleted when conditional monitoring pauses the
+  automation/entity (see Configuration → Conditional monitoring).
 - Opening an issue shows the full detail, including a clickable link
   straight to the automation editor (or, for a linked entity, its device
   page) and, for a linked entity, which automation(s)/script(s)
