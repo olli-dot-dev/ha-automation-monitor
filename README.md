@@ -510,8 +510,13 @@ Conditional monitoring), and a short "all good" message when there's
 nothing to report. Tapping an entry opens the automation editor (failed
 automation) or the device page (unavailable entity).
 
-Everything is configurable in the visual editor or in YAML. All options
-are optional:
+<img src="assets/card-overview.png" width="460" alt="Dashboard card with two failed automations and two unavailable linked entities">
+
+Everything is configurable in the visual editor or in YAML:
+
+<img src="assets/card-editor.png" width="420" alt="Visual card editor with the Filters section expanded">
+
+All options are optional:
 
 | Option | Default | Description |
 | --- | --- | --- |
@@ -544,6 +549,11 @@ are optional:
 | `min_consecutive_failures` | failed | Only failures with at least this many failures in a row |
 | `min_unavailable_minutes` | linked | Only entities unavailable for at least this long |
 | `referenced_by` | linked | Only entities used by matching automations/scripts/scenes |
+
+A card limited to one list, filtered to matching automations, with all
+fields, absolute times and the search field:
+
+<img src="assets/card-filtered.png" width="460" alt="Filtered card showing one failed automation with all fields and a search field">
 
 Example - one card per area of the house, only what's been broken for a
 while, hidden when everything is fine:
