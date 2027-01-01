@@ -8,6 +8,8 @@
 [![GitHub release](https://img.shields.io/github/v/release/olli-dot-dev/ha-automation-monitor)](https://github.com/olli-dot-dev/ha-automation-monitor/releases)
 ![Maintenance](https://img.shields.io/maintenance/yes/2027.svg)
 
+**English** | [Deutsch](README.de.md) | [Français](README.fr.md) | [Español](README.es.md) | [Euskara](README.eu.md)
+
 A lightweight Home Assistant custom integration (HACS) with two structured
 sensors: one detects failed automation runs from trace data, the other
 proactively flags entities referenced by your automations/scripts/scenes
