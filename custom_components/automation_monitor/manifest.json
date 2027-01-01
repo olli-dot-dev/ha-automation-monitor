@@ -9,11 +9,13 @@
   ],
   "config_flow": true,
   "dependencies": [
+    "frontend",
+    "http",
     "trace"
   ],
   "documentation": "https://github.com/olli-dot-dev/ha-automation-monitor",
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/olli-dot-dev/ha-automation-monitor/issues",
   "requirements": [],
-  "version": "0.12.0"
+  "version": "0.13.0"
 }

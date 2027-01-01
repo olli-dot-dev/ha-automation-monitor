@@ -2,6 +2,23 @@
 
 All notable changes to Automation Monitor are documented here.
 
+## [0.13.0] - 2027-01-01
+
+- New dashboard card `custom:automation-monitor-card`, shipped with the
+  integration and loaded automatically (no separate install, no manual
+  dashboard resource). Shows failed automations and unavailable linked
+  entities with count badges and paused labels; which fields are shown,
+  sort order, time format, tap behaviour and an optional reset button
+  are configurable. Filters by entity pattern, label, text, error text,
+  failure streak, unavailable duration and referencing automation, plus
+  an optional search field in the card. Visual editor included. See
+  README → Dashboard card.
+
+  Verified against a live HA instance (2027-01-01): the card loads
+  automatically after a restart, renders both lists, filters, search and
+  reset work, and the visual editor shows all options with their
+  defaults. The full pytest suite (98 tests) passes.
+
 ## [0.12.0] - 2026-12-30
 
 - New `paused_labels` attribute on both sensors: the names of the

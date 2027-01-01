@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+from pathlib import Path
 
 import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry
@@ -13,6 +14,8 @@ from homeassistant.const import ATTR_NAME
 from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.typing import ConfigType
+from homeassistant.loader import async_get_integration
 
 from .const import (
     ATTR_ENTITY_ID,
@@ -47,6 +50,15 @@ def _resolve_reason(paused: bool) -> str:
     coordinators) - the Logbook text depends on it (see logbook.py)."""
     return REASON_MONITORING_PAUSED if paused else REASON_RESOLVED
 
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+# Dashboard card (frontend/automation-monitor-card.js), served by this
+# integration itself and loaded on every dashboard via extra_js_url - no
+# separate HACS "plugin" install and no manual Lovelace resource needed,
+# and the card's version always matches the integration's.
+CARD_URL = f"/{DOMAIN}/automation-monitor-card.js"
+CARD_PATH = Path(__file__).parent / "frontend" / "automation-monitor-card.js"
+
 RESET_SERVICE_SCHEMA = vol.Schema({
     vol.Optional(ATTR_ENTITY_ID): cv.entity_id,
 })
@@ -60,6 +72,36 @@ class AutomationMonitorRuntimeData:
 
     failures: AutomationMonitorCoordinator
     linked_entities: LinkedEntitiesCoordinator
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    await _async_register_card(hass)
+    return True
+
+
+async def _async_register_card(hass: HomeAssistant) -> None:
+    """Serve the card JS and add it to every frontend page load. Runs once
+    per HA start (component setup, not per config entry), so a reload of
+    the entry doesn't try to register the static path twice. Failures are
+    logged, never fatal: the sensors must work without the card."""
+    try:
+        from homeassistant.components.frontend import add_extra_js_url
+
+        try:
+            from homeassistant.components.http import StaticPathConfig
+
+            await hass.http.async_register_static_paths(
+                [StaticPathConfig(CARD_URL, str(CARD_PATH), True)]
+            )
+        except ImportError:  # HA < 2024.7
+            hass.http.register_static_path(CARD_URL, str(CARD_PATH), True)
+
+        # Version as cache buster: browsers otherwise keep the old card
+        # after an update of the integration.
+        integration = await async_get_integration(hass, DOMAIN)
+        add_extra_js_url(hass, f"{CARD_URL}?v={integration.version}")
+    except Exception:  # noqa: BLE001 - see docstring
+        _LOGGER.exception("Could not register the Automation Monitor dashboard card")
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

@@ -14,10 +14,11 @@ proactively flags entities referenced by your automations/scripts/scenes
 that are stuck `unavailable` - a failure mode the trace-based sensor cannot see at
 all (see Linked entity unavailability detection). Optional Repairs issues,
 toggled independently per sensor (see Repairs issues), plus Logbook/Activity
-history for both, on by default (see Logbook) - no dashboard card,
+history for both, on by default (see Logbook), and a ready-made
+dashboard card with configurable fields and filters (see Dashboard card) -
 no retention logic beyond that. Detection and structured exposure is the
-focus; how you display or act on the data (Markdown card, `auto-entities`,
-your own automations, ...) is up to you.
+focus; you can just as well display or act on the data yourself (Markdown
+card, `auto-entities`, your own automations, ...).
 
 ![Rendered Markdown card showing one failed automation](assets/recommended-display-detailed.png)
 
@@ -490,7 +491,79 @@ all - watch the [Releases page](https://github.com/olli-dot-dev/ha-automation-mo
 or [CHANGELOG.md](CHANGELOG.md), and repeat the Manual installation steps
 with the new version when you want to update.
 
+## Dashboard card
+
+The integration ships its own dashboard card and loads it automatically -
+no separate download, no manual dashboard resource. After installing or
+updating, reload the browser once (the card is versioned with the
+integration).
+
+Add it via **Edit dashboard → Add card → Automation Monitor**, or in YAML:
+
+```yaml
+type: custom:automation-monitor-card
+```
+
+That shows both lists (failed automations, unavailable linked entities),
+a count badge per sensor in the header, the paused labels (see
+Conditional monitoring), and a short "all good" message when there's
+nothing to report. Tapping an entry opens the automation editor (failed
+automation) or the device page (unavailable entity).
+
+Everything is configurable in the visual editor or in YAML. All options
+are optional:
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `title` | `Automation Monitor` | Card title; `""` hides it |
+| `sections` | `[failed, linked]` | Which lists to show, in this order |
+| `failed_fields` | `[last_error_time, error_message]` | Lines per failed automation, below its name: any of `entity_id`, `error_step`, `last_error_time`, `error_message`, `consecutive_failures` |
+| `linked_fields` | `[unavailable_since, referenced_by]` | Lines per unavailable entity: any of `entity_id`, `state`, `unavailable_since`, `referenced_by` |
+| `sort` | `newest` | `newest`, `oldest` or `name` |
+| `time_format` | `relative` | `relative` ("5 minutes ago") or `absolute` |
+| `max_items` | `0` | Max. entries per list, `0` = all |
+| `tap_action` | `default` | `default` (editor/device page), `more_info` or `none` |
+| `show_search` | `false` | Search field in the card, filters as you type |
+| `show_paused_labels` | `true` | Show paused conditional labels |
+| `show_reset_button` | `false` | Reset button per failed automation (calls `automation_monitor.reset`) |
+| `hide_if_empty` | `false` | Hide the whole card when there's nothing to report |
+| `empty_message` | - | Own text instead of the "all good" message |
+| `failed_entity` / `linked_entity` | `sensor.failed_automations` / `sensor.linked_entities_unavailable` | Only needed if you renamed the sensors |
+
+**Filters** - all combined with AND; entity patterns are entity_ids with
+`*` as wildcard, as a list or comma-separated:
+
+| Option | Applies to | Description |
+| --- | --- | --- |
+| `include_entities` | both | Only these entities (the automation, or the unavailable entity) |
+| `exclude_entities` | both | Hide these entities |
+| `labels` | both | Only entries with at least one of these labels (label IDs; entity or its device) |
+| `exclude_labels` | both | Hide entries with one of these labels |
+| `search` | both | Fixed text filter on name, entity_id and error text / referencing automations |
+| `error_contains` | failed | Only failures whose error message contains one of these texts |
+| `min_consecutive_failures` | failed | Only failures with at least this many failures in a row |
+| `min_unavailable_minutes` | linked | Only entities unavailable for at least this long |
+| `referenced_by` | linked | Only entities used by matching automations/scripts/scenes |
+
+Example - one card per area of the house, only what's been broken for a
+while, hidden when everything is fine:
+
+```yaml
+type: custom:automation-monitor-card
+title: Garden
+include_entities: automation.garden_*, switch.garden_*
+min_unavailable_minutes: 60
+failed_fields: [error_step, last_error_time, error_message]
+show_reset_button: true
+hide_if_empty: true
+```
+
+Card texts are in English and German, following your profile language.
+
 ## Recommended display (documentation only, not part of the integration)
+
+Prefer your own Markdown card over the built-in one? These templates show
+the same data.
 
 ```yaml
 type: markdown
