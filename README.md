@@ -17,10 +17,11 @@ toggled independently per sensor (see Repairs issues), plus Logbook/Activity
 history for both, on by default (see Logbook), and a ready-made
 dashboard card with configurable fields and filters (see Dashboard card) -
 no retention logic beyond that. Detection and structured exposure is the
-focus; you can just as well display or act on the data yourself (Markdown
-card, `auto-entities`, your own automations, ...).
+focus; you can just as well display or act on the data yourself (a
+Markdown card using the Markdown card templates below, `auto-entities`,
+your own automations, ...).
 
-![Rendered Markdown card showing one failed automation](assets/recommended-display-detailed.png)
+<img src="assets/card-overview.png" width="460" alt="Dashboard card showing failed automations and unavailable linked entities">
 
 See [CHANGELOG.md](CHANGELOG.md) for release notes.
 
@@ -120,15 +121,92 @@ Both `sensor.failed_automations` and `sensor.linked_entities_unavailable`
 appear immediately. To change any setting afterward, open the
 integration's entry and click **Configure** (see Configuration).
 
+## Dashboard card
+
+The integration ships its own dashboard card and loads it automatically -
+no separate download, no manual dashboard resource. After installing or
+updating, reload the browser once (the card is versioned with the
+integration).
+
+Add it via **Edit dashboard → Add card → Automation Monitor**, or in YAML:
+
+```yaml
+type: custom:automation-monitor-card
+```
+
+That shows both lists (failed automations, unavailable linked entities),
+a count badge per sensor in the header, the paused labels (see
+Conditional monitoring), and a short "all good" message when there's
+nothing to report. Tapping an entry opens the automation editor (failed
+automation) or the device page (unavailable entity).
+
+Everything is configurable in the visual editor or in YAML:
+
+<img src="assets/card-editor.png" width="420" alt="Visual card editor with the Filters section expanded">
+
+All options are optional:
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `title` | `Automation Monitor` | Card title; `""` hides it |
+| `sections` | `[failed, linked]` | Which lists to show, in this order |
+| `failed_fields` | `[last_error_time, error_message]` | Lines per failed automation, below its name: any of `entity_id`, `error_step`, `last_error_time`, `error_message`, `consecutive_failures` |
+| `linked_fields` | `[unavailable_since, referenced_by]` | Lines per unavailable entity: any of `entity_id`, `state`, `unavailable_since`, `referenced_by` |
+| `sort` | `newest` | `newest`, `oldest` or `name` |
+| `time_format` | `relative` | `relative` ("5 minutes ago") or `absolute` |
+| `max_items` | `0` | Max. entries per list, `0` = all |
+| `tap_action` | `default` | `default` (editor/device page), `more_info` or `none` |
+| `show_search` | `false` | Search field in the card, filters as you type |
+| `show_paused_labels` | `true` | Show paused conditional labels |
+| `show_reset_button` | `false` | Reset button per failed automation (calls `automation_monitor.reset`) |
+| `hide_if_empty` | `false` | Hide the whole card when there's nothing to report |
+| `empty_message` | - | Own text instead of the "all good" message |
+| `failed_entity` / `linked_entity` | `sensor.failed_automations` / `sensor.linked_entities_unavailable` | Only needed if you renamed the sensors |
+
+**Filters** - all combined with AND; entity patterns are entity_ids with
+`*` as wildcard, as a list or comma-separated:
+
+| Option | Applies to | Description |
+| --- | --- | --- |
+| `include_entities` | both | Only these entities (the automation, or the unavailable entity) |
+| `exclude_entities` | both | Hide these entities |
+| `labels` | both | Only entries with at least one of these labels (label IDs; entity or its device) |
+| `exclude_labels` | both | Hide entries with one of these labels |
+| `search` | both | Fixed text filter on name, entity_id and error text / referencing automations |
+| `error_contains` | failed | Only failures whose error message contains one of these texts |
+| `min_consecutive_failures` | failed | Only failures with at least this many failures in a row |
+| `min_unavailable_minutes` | linked | Only entities unavailable for at least this long |
+| `referenced_by` | linked | Only entities used by matching automations/scripts/scenes |
+
+A card limited to one list, filtered to matching automations, with all
+fields, absolute times and the search field:
+
+<img src="assets/card-filtered.png" width="460" alt="Filtered card showing one failed automation with all fields and a search field">
+
+Example - one card per area of the house, only what's been broken for a
+while, hidden when everything is fine:
+
+```yaml
+type: custom:automation-monitor-card
+title: Garden
+include_entities: automation.garden_*, switch.garden_*
+min_unavailable_minutes: 60
+failed_fields: [error_step, last_error_time, error_message]
+show_reset_button: true
+hide_if_empty: true
+```
+
+Card texts are in English and German, following your profile language.
+
 ## Usage
 
 Both sensors work passively once installed - there's nothing to trigger
 manually day to day:
 
 - **`sensor.failed_automations`** reflects currently-failing automations in
-  its `automations` attribute; see Recommended display / Recommended
-  notification automation below for ready-to-use ways to surface it on a
-  dashboard or as a notification
+  its `automations` attribute; see Dashboard card above, or Recommended
+  notification automation / Markdown card templates below, for
+  ready-to-use ways to surface it on a dashboard or as a notification
 - **A consolidated automation with several independent triggers** (e.g.
   one automation reacting separately to presence, a remote, and the sun's
   position via a `choose:`) can appear more than once in `automations` at
@@ -491,89 +569,54 @@ all - watch the [Releases page](https://github.com/olli-dot-dev/ha-automation-mo
 or [CHANGELOG.md](CHANGELOG.md), and repeat the Manual installation steps
 with the new version when you want to update.
 
-## Dashboard card
+## Recommended notification automation (documentation only, not part of the integration)
 
-The integration ships its own dashboard card and loads it automatically -
-no separate download, no manual dashboard resource. After installing or
-updating, reload the browser once (the card is versioned with the
-integration).
-
-Add it via **Edit dashboard → Add card → Automation Monitor**, or in YAML:
-
-```yaml
-type: custom:automation-monitor-card
-```
-
-That shows both lists (failed automations, unavailable linked entities),
-a count badge per sensor in the header, the paused labels (see
-Conditional monitoring), and a short "all good" message when there's
-nothing to report. Tapping an entry opens the automation editor (failed
-automation) or the device page (unavailable entity).
-
-<img src="assets/card-overview.png" width="460" alt="Dashboard card with two failed automations and two unavailable linked entities">
-
-Everything is configurable in the visual editor or in YAML:
-
-<img src="assets/card-editor.png" width="420" alt="Visual card editor with the Filters section expanded">
-
-All options are optional:
-
-| Option | Default | Description |
-| --- | --- | --- |
-| `title` | `Automation Monitor` | Card title; `""` hides it |
-| `sections` | `[failed, linked]` | Which lists to show, in this order |
-| `failed_fields` | `[last_error_time, error_message]` | Lines per failed automation, below its name: any of `entity_id`, `error_step`, `last_error_time`, `error_message`, `consecutive_failures` |
-| `linked_fields` | `[unavailable_since, referenced_by]` | Lines per unavailable entity: any of `entity_id`, `state`, `unavailable_since`, `referenced_by` |
-| `sort` | `newest` | `newest`, `oldest` or `name` |
-| `time_format` | `relative` | `relative` ("5 minutes ago") or `absolute` |
-| `max_items` | `0` | Max. entries per list, `0` = all |
-| `tap_action` | `default` | `default` (editor/device page), `more_info` or `none` |
-| `show_search` | `false` | Search field in the card, filters as you type |
-| `show_paused_labels` | `true` | Show paused conditional labels |
-| `show_reset_button` | `false` | Reset button per failed automation (calls `automation_monitor.reset`) |
-| `hide_if_empty` | `false` | Hide the whole card when there's nothing to report |
-| `empty_message` | - | Own text instead of the "all good" message |
-| `failed_entity` / `linked_entity` | `sensor.failed_automations` / `sensor.linked_entities_unavailable` | Only needed if you renamed the sensors |
-
-**Filters** - all combined with AND; entity patterns are entity_ids with
-`*` as wildcard, as a list or comma-separated:
-
-| Option | Applies to | Description |
-| --- | --- | --- |
-| `include_entities` | both | Only these entities (the automation, or the unavailable entity) |
-| `exclude_entities` | both | Hide these entities |
-| `labels` | both | Only entries with at least one of these labels (label IDs; entity or its device) |
-| `exclude_labels` | both | Hide entries with one of these labels |
-| `search` | both | Fixed text filter on name, entity_id and error text / referencing automations |
-| `error_contains` | failed | Only failures whose error message contains one of these texts |
-| `min_consecutive_failures` | failed | Only failures with at least this many failures in a row |
-| `min_unavailable_minutes` | linked | Only entities unavailable for at least this long |
-| `referenced_by` | linked | Only entities used by matching automations/scripts/scenes |
-
-A card limited to one list, filtered to matching automations, with all
-fields, absolute times and the search field:
-
-<img src="assets/card-filtered.png" width="460" alt="Filtered card showing one failed automation with all fields and a search field">
-
-Example - one card per area of the house, only what's been broken for a
-while, hidden when everything is fine:
+Want a push notification to your phone instead of (or alongside) the
+built-in Repairs-issue toggles from Repairs issues above? Use this - a
+Repairs issue is admin-only and lives in Settings → System → Repairs,
+not something that pushes to your phone. Fires only when the failure
+count *increases* (a genuinely new failure),
+not on every state write and not when the count drops from a reset or a
+retry succeeding. Diffs the `automations` list against its previous value
+so the notification only covers the newly-added entries, even if several
+failures land in the same update.
 
 ```yaml
-type: custom:automation-monitor-card
-title: Garden
-include_entities: automation.garden_*, switch.garden_*
-min_unavailable_minutes: 60
-failed_fields: [error_step, last_error_time, error_message]
-show_reset_button: true
-hide_if_empty: true
+triggers:
+  - trigger: state
+    entity_id: sensor.failed_automations
+condition: >
+  {{ trigger.to_state.state | int(0) > trigger.from_state.state | int(0) }}
+actions:
+  - variables:
+      previous_ids: >
+        {{ trigger.from_state.attributes.automations
+           | default([]) | map(attribute='entity_id') | list }}
+      new_failures: >
+        {{ trigger.to_state.attributes.automations
+           | rejectattr('entity_id', 'in', previous_ids) | list }}
+  - repeat:
+      for_each: "{{ new_failures }}"
+      sequence:
+        - action: notify.notify  # replace with your actual notify target, e.g. notify.mobile_app_your_phone
+          data:
+            title: "Automation failed: {{ repeat.item.name }}"
+            message: >
+              {{ repeat.item.error_message }}
+              ({{ repeat.item.error_step }}, {{ repeat.item.last_error_time }})
+mode: queued
 ```
 
-Card texts are in English and German, following your profile language.
+Replace `notify.notify` with a specific notify target (e.g.
+`notify.mobile_app_your_phone`). `mode: queued` so that failures arriving
+in quick succession each still get their own notification instead of
+cancelling one another.
 
-## Recommended display (documentation only, not part of the integration)
+## Markdown card templates (documentation only, not part of the integration)
 
-Prefer your own Markdown card over the built-in one? These templates show
-the same data.
+An alternative to the Dashboard card above: plain Markdown cards with
+templates, if you'd rather build the display yourself. They show the
+same data.
 
 ```yaml
 type: markdown
@@ -617,8 +660,6 @@ content: >
   {% endif %}
 ```
 
-![Rendered Markdown card showing one failed automation, using the detailed variant above](assets/recommended-display-detailed.png)
-
 Same pattern for the linked-entities sensor, using its `entities` attribute:
 
 ```yaml
@@ -630,49 +671,6 @@ content: >
 
   {% endfor %}
 ```
-
-## Recommended notification automation (documentation only, not part of the integration)
-
-Want a push notification to your phone instead of (or alongside) the
-built-in Repairs-issue toggles from Repairs issues above? Use this - a
-Repairs issue is admin-only and lives in Settings → System → Repairs,
-not something that pushes to your phone. Fires only when the failure
-count *increases* (a genuinely new failure),
-not on every state write and not when the count drops from a reset or a
-retry succeeding. Diffs the `automations` list against its previous value
-so the notification only covers the newly-added entries, even if several
-failures land in the same update.
-
-```yaml
-triggers:
-  - trigger: state
-    entity_id: sensor.failed_automations
-condition: >
-  {{ trigger.to_state.state | int(0) > trigger.from_state.state | int(0) }}
-actions:
-  - variables:
-      previous_ids: >
-        {{ trigger.from_state.attributes.automations
-           | default([]) | map(attribute='entity_id') | list }}
-      new_failures: >
-        {{ trigger.to_state.attributes.automations
-           | rejectattr('entity_id', 'in', previous_ids) | list }}
-  - repeat:
-      for_each: "{{ new_failures }}"
-      sequence:
-        - action: notify.notify  # replace with your actual notify target, e.g. notify.mobile_app_your_phone
-          data:
-            title: "Automation failed: {{ repeat.item.name }}"
-            message: >
-              {{ repeat.item.error_message }}
-              ({{ repeat.item.error_step }}, {{ repeat.item.last_error_time }})
-mode: queued
-```
-
-Replace `notify.notify` with a specific notify target (e.g.
-`notify.mobile_app_your_phone`). `mode: queued` so that failures arriving
-in quick succession each still get their own notification instead of
-cancelling one another.
 
 ## Contributing
 
